@@ -1,0 +1,23 @@
+# Target build directory
+target/
+*.class
+*.jar
+*.war
+*.ear
+
+# IDE & Editor files
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# Superpowers temporary workspace
+.superpowers/
+.agents/
+docs/
