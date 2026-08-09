@@ -5,6 +5,7 @@ CREATE DATABASE IF NOT EXISTS library_db;
 USE library_db;
 
 DROP TABLE IF EXISTS borrow_records;
+DROP TABLE IF EXISTS users;
 DROP TABLE IF EXISTS books;
 DROP TABLE IF EXISTS members;
 
@@ -37,7 +38,19 @@ CREATE TABLE members (
     INDEX idx_members_name (name)
 );
 
--- Table 3: borrow_records
+-- Table 3: users (Authentication & RBAC)
+CREATE TABLE users (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    username VARCHAR(100) NOT NULL UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    role VARCHAR(20) NOT NULL DEFAULT 'MEMBER',
+    member_id BIGINT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (member_id) REFERENCES members(id) ON DELETE SET NULL,
+    INDEX idx_users_username (username)
+);
+
+-- Table 4: borrow_records
 CREATE TABLE borrow_records (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     book_id BIGINT NOT NULL,

@@ -1,11 +1,64 @@
 {
 	"info": {
 		"_postman_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-		"name": "Library Management System API (Level 2)",
-		"description": "Postman Collection for Library Management System REST API (Books, Members & Borrowing) built with Core Java 17 + JDBC + MySQL.",
+		"name": "Library Management System API (Level 3 Auth & RBAC)",
+		"description": "Postman Collection for Library Management System REST API (Auth, Books, Members & Borrowing) built with Core Java 17 + JDBC + MySQL.",
 		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
 	},
 	"item": [
+		{
+			"name": "Authentication",
+			"item": [
+				{
+					"name": "POST User Login",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"username\": \"admin\",\n  \"password\": \"admin123\"\n}"
+						},
+						"url": {
+							"raw": "http://localhost:8080/api/auth/login",
+							"protocol": "http",
+							"host": ["localhost"],
+							"port": "8080",
+							"path": ["api", "auth", "login"]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "POST User Register",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"username\": \"alice_admin\",\n  \"password\": \"admin123\",\n  \"role\": \"ADMIN\",\n  \"name\": \"Alice Admin\",\n  \"email\": \"alice.admin@example.com\",\n  \"phone\": \"123-456-7890\"\n}"
+						},
+						"url": {
+							"raw": "http://localhost:8080/api/auth/register",
+							"protocol": "http",
+							"host": ["localhost"],
+							"port": "8080",
+							"path": ["api", "auth", "register"]
+						}
+					},
+					"response": []
+				}
+			]
+		},
 		{
 			"name": "Books",
 			"item": [
