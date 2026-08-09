@@ -4,6 +4,7 @@
 CREATE DATABASE IF NOT EXISTS library_db;
 USE library_db;
 
+DROP TABLE IF EXISTS borrow_records;
 DROP TABLE IF EXISTS books;
 DROP TABLE IF EXISTS members;
 
@@ -31,9 +32,28 @@ CREATE TABLE members (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
 
+-- Table 3: borrow_records
+CREATE TABLE borrow_records (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    book_id BIGINT NOT NULL,
+    member_id BIGINT NOT NULL,
+    issue_date DATE NOT NULL,
+    due_date DATE NOT NULL,
+    return_date DATE NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'ISSUED',
+    fine DECIMAL(10,2) DEFAULT 0.00,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (book_id) REFERENCES books(id) ON DELETE CASCADE,
+    FOREIGN KEY (member_id) REFERENCES members(id) ON DELETE CASCADE
+);
+
 -- Sample Seed Data
 INSERT INTO books (title, author, isbn, category, quantity, available_quantity) 
-VALUES ('Effective Java', 'Joshua Bloch', '9780134685991', 'Programming', 5, 5);
+VALUES ('Effective Java', 'Joshua Bloch', '9780134685991', 'Programming', 5, 4);
 
 INSERT INTO members (name, email, phone, membership_date) 
 VALUES ('John Doe', 'john.doe@example.com', '123-456-7890', CURRENT_DATE);
+
+INSERT INTO borrow_records (book_id, member_id, issue_date, due_date, status, fine)
+VALUES (1, 1, CURRENT_DATE, DATE_ADD(CURRENT_DATE, INTERVAL 14 DAY), 'ISSUED', 0.00);
+

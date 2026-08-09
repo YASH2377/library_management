@@ -1,6 +1,7 @@
 package com.library.dao;
 
 import com.library.model.Member;
+import java.sql.Connection;
 import java.util.List;
 import java.util.Optional;
 
@@ -11,6 +12,8 @@ import java.util.Optional;
 public interface MemberDAO {
     Member save(Member member);
     Optional<Member> findById(Long id);
+    Optional<Member> findById(Connection conn, Long id);
+    Optional<Member> findByEmail(String email);
     List<Member> findAll();
     boolean update(Member member);
     boolean deleteById(Long id);

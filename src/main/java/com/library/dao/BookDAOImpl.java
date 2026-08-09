@@ -53,10 +53,17 @@ public class BookDAOImpl implements BookDAO {
 
     @Override
     public Optional<Book> findById(Long id) {
-        String sql = "SELECT * FROM books WHERE id = ?";
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            return findById(conn, id);
+        } catch (SQLException e) {
+            throw new RuntimeException("Error finding book by ID (" + id + "): " + e.getMessage(), e);
+        }
+    }
 
+    @Override
+    public Optional<Book> findById(Connection conn, Long id) {
+        String sql = "SELECT * FROM books WHERE id = ? FOR UPDATE";
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setLong(1, id);
             try (ResultSet rs = stmt.executeQuery()) {
                 if (rs.next()) {
@@ -64,9 +71,31 @@ public class BookDAOImpl implements BookDAO {
                 }
             }
         } catch (SQLException e) {
-            throw new RuntimeException("Error finding book by ID (" + id + "): " + e.getMessage(), e);
+            throw new RuntimeException("Error finding book by ID (" + id + ") in transaction: " + e.getMessage(), e);
         }
         return Optional.empty();
+    }
+
+    @Override
+    public boolean decrementAvailableQuantity(Connection conn, Long bookId) {
+        String sql = "UPDATE books SET available_quantity = available_quantity - 1 WHERE id = ? AND available_quantity > 0";
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setLong(1, bookId);
+            return stmt.executeUpdate() > 0;
+        } catch (SQLException e) {
+            throw new RuntimeException("Error decrementing available quantity for book ID (" + bookId + "): " + e.getMessage(), e);
+        }
+    }
+
+    @Override
+    public boolean incrementAvailableQuantity(Connection conn, Long bookId) {
+        String sql = "UPDATE books SET available_quantity = available_quantity + 1 WHERE id = ? AND available_quantity < quantity";
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setLong(1, bookId);
+            return stmt.executeUpdate() > 0;
+        } catch (SQLException e) {
+            throw new RuntimeException("Error incrementing available quantity for book ID (" + bookId + "): " + e.getMessage(), e);
+        }
     }
 
     @Override

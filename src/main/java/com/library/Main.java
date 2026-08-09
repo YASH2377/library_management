@@ -1,89 +1,65 @@
 package com.library;
 
-import com.library.config.DatabaseConnection;
-import com.library.dao.BookDAO;
-import com.library.dao.BookDAOImpl;
-import com.library.dao.MemberDAO;
-import com.library.dao.MemberDAOImpl;
-import com.library.model.Book;
-import com.library.model.Member;
+import com.library.controller.BookController;
+import com.library.controller.BorrowController;
+import com.library.controller.MemberController;
+import com.sun.net.httpserver.HttpServer;
 
-import java.sql.Connection;
-import java.sql.Date;
-import java.util.List;
-import java.util.Optional;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.util.concurrent.Executors;
 
 /**
- * Standalone Level 1 Foundation Test Runner.
- * Executes database connection test and full CRUD lifecycle operations
- * for Book and Member entities.
+ * Application entry point — starts the HTTP server.
+ *
+ * Educational Notes:
+ * - HttpServer is a lightweight HTTP server built into the JDK (com.sun.net.httpserver).
+ * - createContext("/api/books", handler) maps a URL path to an HttpHandler implementation.
+ * - setExecutor(threadPool) enables concurrent request handling — without it,
+ *   the server processes requests sequentially on a single thread.
+ * - server.start() is non-blocking — the server runs in background threads.
+ *
+ * Request Flow:
+ *   Postman sends request to http://localhost:8080/api/books, /api/members, or /api/borrow
+ *       ↓
+ *   HttpServer receives the TCP connection
+ *       ↓
+ *   Matches path → delegates to Controller (BookController / MemberController / BorrowController)
+ *       ↓
+ *   Controller parses method/path → calls Service / DAOImpl
+ *       ↓
+ *   DAOImpl executes SQL via JDBC → MySQL
+ *       ↓
+ *   Result flows back: Domain Model → JsonUtil → JSON string → HTTP response → Postman
  */
 public class Main {
-    public static void main(String[] args) {
+    private static final int PORT = 8080;
+
+    public static void main(String[] args) throws IOException {
+        // 1. Create an HttpServer bound to port 8080
+        HttpServer server = HttpServer.create(new InetSocketAddress(PORT), 0);
+
+        // 2. Register endpoint handlers (URL path → Controller)
+        server.createContext("/api/books", new BookController());
+        server.createContext("/api/members", new MemberController());
+        server.createContext("/api/borrow", new BorrowController());
+
+        // 3. Use a thread pool so multiple requests can be handled concurrently
+        //    (10 threads can serve 10 simultaneous requests)
+        server.setExecutor(Executors.newFixedThreadPool(10));
+
+        // 4. Start the server (non-blocking — runs in background threads)
+        server.start();
+
         System.out.println("==================================================");
-        System.out.println("   Library Management System — Level 1 Test Runner");
+        System.out.println("   Library Management System — HTTP Server");
         System.out.println("==================================================");
-
-        // 1. Test Database Connection
-        System.out.println("\n[1] Testing Database Connection...");
-        try (Connection conn = DatabaseConnection.getConnection()) {
-            if (conn != null && !conn.isClosed()) {
-                System.out.println("--> Connection SUCCESSFUL to catalog: " + conn.getCatalog());
-            }
-        } catch (Exception e) {
-            System.err.println("--> Connection FAILED: " + e.getMessage());
-            System.err.println("Note: Ensure MySQL server is running and database 'library_db' exists.");
-            System.err.println("You can configure database credentials in src/main/resources/db.properties.");
-            return;
-        }
-
-        BookDAO bookDAO = new BookDAOImpl();
-        MemberDAO memberDAO = new MemberDAOImpl();
-
-        // 2. Book CRUD Operations
-        System.out.println("\n[2] Testing Book CRUD Operations...");
-        
-        // CREATE
-        Book newBook = new Book("Clean Code", "Robert C. Martin", "9780132350884", "Software Engineering", 3, 3);
-        Book savedBook = bookDAO.save(newBook);
-        System.out.println("--> [CREATE] Saved Book: " + savedBook);
-
-        // READ ALL
-        List<Book> allBooks = bookDAO.findAll();
-        System.out.println("--> [READ ALL] Total Books in DB (" + allBooks.size() + "):");
-        allBooks.forEach(b -> System.out.println("     - " + b));
-
-        // READ BY ID & UPDATE
-        Optional<Book> foundBookOpt = bookDAO.findById(savedBook.getId());
-        if (foundBookOpt.isPresent()) {
-            Book bookToUpdate = foundBookOpt.get();
-            bookToUpdate.setCategory("Computer Science & Architecture");
-            boolean updated = bookDAO.update(bookToUpdate);
-            System.out.println("--> [UPDATE] Updated Book Category Success: " + updated);
-        }
-
-        // 3. Member CRUD Operations
-        System.out.println("\n[3] Testing Member CRUD Operations...");
-        
-        // CREATE
-        Member newMember = new Member("Alice Smith", "alice.smith@example.com", "987-654-3210", new Date(System.currentTimeMillis()));
-        Member savedMember = memberDAO.save(newMember);
-        System.out.println("--> [CREATE] Saved Member: " + savedMember);
-
-        // READ ALL
-        List<Member> allMembers = memberDAO.findAll();
-        System.out.println("--> [READ ALL] Total Members in DB (" + allMembers.size() + "):");
-        allMembers.forEach(m -> System.out.println("     - " + m));
-
-        // 4. CLEANUP TEST ENTRIES
-        System.out.println("\n[4] Cleaning up test records...");
-        boolean bookDeleted = bookDAO.deleteById(savedBook.getId());
-        boolean memberDeleted = memberDAO.deleteById(savedMember.getId());
-        System.out.println("--> [DELETE] Deleted Test Book (ID: " + savedBook.getId() + "): " + bookDeleted);
-        System.out.println("--> [DELETE] Deleted Test Member (ID: " + savedMember.getId() + "): " + memberDeleted);
-
-        System.out.println("\n==================================================");
-        System.out.println("   Level 1 Foundation Verification Complete!");
+        System.out.println("   Server started on http://localhost:" + PORT);
+        System.out.println("   Book API:    http://localhost:" + PORT + "/api/books");
+        System.out.println("   Member API:  http://localhost:" + PORT + "/api/members");
+        System.out.println("   Borrow API:  http://localhost:" + PORT + "/api/borrow");
+        System.out.println("==================================================");
+        System.out.println("   Press Ctrl+C to stop the server.");
         System.out.println("==================================================");
     }
 }

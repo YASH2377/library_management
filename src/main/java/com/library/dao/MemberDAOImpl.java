@@ -46,10 +46,17 @@ public class MemberDAOImpl implements MemberDAO {
 
     @Override
     public Optional<Member> findById(Long id) {
-        String sql = "SELECT * FROM members WHERE id = ?";
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            return findById(conn, id);
+        } catch (SQLException e) {
+            throw new RuntimeException("Error finding member by ID (" + id + "): " + e.getMessage(), e);
+        }
+    }
 
+    @Override
+    public Optional<Member> findById(Connection conn, Long id) {
+        String sql = "SELECT * FROM members WHERE id = ?";
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setLong(1, id);
             try (ResultSet rs = stmt.executeQuery()) {
                 if (rs.next()) {
@@ -57,7 +64,25 @@ public class MemberDAOImpl implements MemberDAO {
                 }
             }
         } catch (SQLException e) {
-            throw new RuntimeException("Error finding member by ID (" + id + "): " + e.getMessage(), e);
+            throw new RuntimeException("Error finding member by ID (" + id + ") in transaction: " + e.getMessage(), e);
+        }
+        return Optional.empty();
+    }
+
+    @Override
+    public Optional<Member> findByEmail(String email) {
+        String sql = "SELECT * FROM members WHERE email = ?";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+
+            stmt.setString(1, email);
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    return Optional.of(mapResultSetToMember(rs));
+                }
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Error finding member by email (" + email + "): " + e.getMessage(), e);
         }
         return Optional.empty();
     }
