@@ -1,19 +1,21 @@
-# 📚 Library Management System (LMS)
+# 📚 Library Management System (LMS) — Level 2 Backend
 
-> A lightweight, layered REST backend built from scratch using **Core Java 17**, **JDBC**, **MySQL**, and JDK's built-in **HttpServer**, operating strictly without frameworks like Spring Boot.
+> A lightweight, layered REST backend built from scratch using **Core Java 17**, **JDBC**, **MySQL**, and JDK's built-in **HttpServer**, operating strictly without frameworks like Spring Boot or ORMs.
 
 ---
 
 ## 📌 Project Overview
 
-The **Library Management System** is a modular backend application focused on implementing core software design patterns, layered architecture, and raw database connectivity using JDBC. It provides comprehensive management for library resources (Books and Members) via RESTful HTTP APIs.
+The **Library Management System** is a modular backend application focused on implementing core software design patterns, a uniform layered architecture, raw database connectivity using JDBC, and explicit transaction management (`commit`/`rollback`). It provides comprehensive management for library resources (Books, Members, and Borrowing/Returning operations) via RESTful HTTP APIs.
 
 ### Key Highlights
 * **Framework-Free**: Built strictly with Core Java 17, JDK `HttpServer`, and JDBC (no Spring Boot, Spring Data JPA, or Hibernate).
-* **Layered Architecture**: Separation of concerns across Model, DAO, Controller, Utility, and Exception layers.
-* **Prepared Statements**: Prevents SQL injection through prepared statements in JDBC.
-* **REST APIs**: Complete CRUD endpoints for `/api/books` and `/api/members` returning structured JSON responses.
-* **Domain Exceptions & Validation**: Clean error handling mapping domain exceptions to HTTP status codes (`400`, `404`, `409`, `500`).
+* **Strict Layered Architecture**: Clear separation of concerns: `Controller` (HTTP & Routing) $\rightarrow$ `Service` (Business Rules & Transactions) $\rightarrow$ `DAO` (JDBC & Prepared Statements) $\rightarrow$ `MySQL`.
+* **Explicit JDBC Transactions**: Atomically updates `borrow_records` and `books.available_quantity` within a single connection boundary (`setAutoCommit(false)`, `commit()`, `rollback()`).
+* **SQL Injection Prevention**: All queries use `PreparedStatement` positional placeholders (`?`). Dynamic sorting parameters use strict column whitelisting.
+* **Pagination & Search**: Supports `LIMIT`/`OFFSET` pagination (`page`, `size`, `sort`, `order`) and partial search (`title`, `author`, `category`, `query`).
+* **Centralized Field-Level Validation & Error Handling**: Returns standardized 400/404/409 JSON responses with field-specific `errors` maps.
+* **Automated Unit Tests**: Built with **JUnit 5** and **Mockito 5** testing `BookService`, `MemberService`, and `BorrowService`.
 
 ---
 
@@ -29,13 +31,13 @@ The **Library Management System** is a modular backend application focused on im
   ▼              ▼              ▼
 BookController MemberController BorrowController  (Controller Layer)
   │              │              │
-  │              │              ▼
-  │              │        BorrowService           (Service Layer - Transactions)
-  │              │    (BorrowServiceImpl)
+  ▼              ▼              ▼
+BookService    MemberService  BorrowService       (Service Layer - Business Logic & Transactions)
+(BookServiceImpl) (MemberServiceImpl) (BorrowServiceImpl)
   │              │              │
   └──────────────┴───────┬──────┘
                          ▼
-             BookDAO / MemberDAO / BorrowDAO      (DAO Layer)
+             BookDAO / MemberDAO / BorrowDAO      (DAO Layer - Prepared Statements)
                  │
                  ▼
           JDBC Driver & MySQL                     (Persistence Layer)
@@ -53,6 +55,7 @@ BookController MemberController BorrowController  (Controller Layer)
 | **Database** | MySQL 8.x |
 | **Persistence** | JDBC (`java.sql.*`) with explicit Transaction Control (`commit`/`rollback`) |
 | **JSON Serialization** | Jackson Databind (`2.17.0`) |
+| **Testing** | JUnit 5 Jupiter (`5.10.2`) + Mockito (`5.11.0`) |
 | **Driver** | `mysql-connector-j` (`8.3.0`) |
 | **Build Tool** | Apache Maven |
 | **Configuration** | `db.properties` |
@@ -64,12 +67,12 @@ BookController MemberController BorrowController  (Controller Layer)
 ```text
 LMS/
 ├── database/
-│   └── schema.sql                 # Database DDL script & seed data (books, members, borrow_records)
+│   ├── schema.sql                 # Pure DDL database schema (tables & indexes)
+│   └── seed.sql                   # Sample DML seed data (books, members, borrow_records)
 ├── docs/
+│   ├── api.md                     # Complete REST API Specification
 │   ├── PRD(1).md                  # Product Requirements Document
-│   ├── api-testing-guide.md       # API cURL & Postman testing guide
-│   ├── level1-code-review.md      # Level 1 architecture review & analysis
-│   └── superpowers/plans/         # Implementation plans (e.g. 2026-08-09-borrowing-system.md)
+│   └── superpowers/plans/         # Feature Implementation Plans
 ├── postman/
 │   └── library-api.json           # Postman Collection v2.1.0 (Books, Members, Borrowing)
 ├── src/
@@ -82,10 +85,14 @@ LMS/
 │   │   │       │   ├── BookController.java
 │   │   │       │   ├── MemberController.java
 │   │   │       │   └── BorrowController.java
-│   │   │       ├── service/       # Service Layer & Transaction Management
+│   │   │       ├── service/       # Business Services & Transactions
+│   │   │       │   ├── BookService.java
+│   │   │       │   ├── BookServiceImpl.java
+│   │   │       │   ├── MemberService.java
+│   │   │       │   ├── MemberServiceImpl.java
 │   │   │       │   ├── BorrowService.java
 │   │   │       │   └── BorrowServiceImpl.java
-│   │   │       ├── dao/           # Data Access Object Interfaces & Impl
+│   │   │       ├── dao/           # Data Access Objects & JDBC
 │   │   │       │   ├── BookDAO.java
 │   │   │       │   ├── BookDAOImpl.java
 │   │   │       │   ├── MemberDAO.java
@@ -93,6 +100,7 @@ LMS/
 │   │   │       │   ├── BorrowDAO.java
 │   │   │       │   └── BorrowDAOImpl.java
 │   │   │       ├── dto/           # Data Transfer Objects
+│   │   │       │   ├── PageResponse.java
 │   │   │       │   └── BorrowRequest.java
 │   │   │       ├── exception/     # Custom Domain Exceptions
 │   │   │       │   ├── BookNotFoundException.java
@@ -100,26 +108,35 @@ LMS/
 │   │   │       │   ├── BorrowRecordNotFoundException.java
 │   │   │       │   ├── BookUnavailableException.java
 │   │   │       │   ├── AlreadyReturnedException.java
+│   │   │       │   ├── DuplicateIsbnException.java
 │   │   │       │   ├── DuplicateEmailException.java
+│   │   │       │   ├── InvalidQueryParamException.java
 │   │   │       │   └── ValidationException.java
 │   │   │       ├── model/         # Domain Models
 │   │   │       │   ├── Book.java
 │   │   │       │   ├── Member.java
 │   │   │       │   └── BorrowRecord.java
-│   │   │       ├── util/          # JSON & HTTP Response Utilities
+│   │   │       ├── util/          # JSON, Query Parsing, & Response Utilities
 │   │   │       │   ├── JsonUtil.java
+│   │   │       │   ├── HttpQueryUtil.java
 │   │   │       │   └── HttpResponseUtil.java
 │   │   │       └── Main.java      # Application Main & HttpServer Launcher
 │   │   └── resources/
-│   │       └── db.properties      # Database configuration
+│   │       └── db.properties      # Database credentials
 │   └── test/                      # Unit & Integration Tests
-├── pom.xml                        # Maven Project Object Model
+│       └── java/com/library/service/
+│           ├── BookServiceTest.java
+│           ├── MemberServiceTest.java
+│           └── BorrowServiceTest.java
+├── pom.xml                        # Maven dependencies & build configuration
 └── README.md                      # Project Documentation
 ```
 
 ---
 
 ## 📡 REST API Summary
+
+Full endpoint specifications are documented in [docs/api.md](file:///f:/LMS/docs/api.md).
 
 ### Books API (`/api/books`)
 | Method | Endpoint | Action | Status Code |
@@ -151,197 +168,63 @@ LMS/
 
 ---
 
-## 📖 How Pagination (LIMIT & OFFSET) Works in MySQL
-
-Pagination allows splitting large query results into manageable pages. In MySQL:
-
-1. **`LIMIT`**: Specifies the maximum number of rows to return per page (`size`).
-2. **`OFFSET`**: Specifies the starting row index to skip before returning results.
-
-### Offset Calculation Formula
-$$\text{offset} = (\text{page} - 1) \times \text{size}$$
-
-* **Page 1** (10 records): `LIMIT 10 OFFSET 0` (rows 1 to 10)
-* **Page 2** (10 records): `LIMIT 10 OFFSET 10` (rows 11 to 20)
-* **Page 3** (10 records): `LIMIT 10 OFFSET 20` (rows 21 to 30)
-
-### SQL Query Construction
-```sql
-SELECT * FROM books WHERE 1=1 AND LOWER(title) LIKE ? ORDER BY title ASC LIMIT ? OFFSET ?;
-```
-
----
-
-## 🛡️ Protection Against SQL Injection & Sorting Whitelisting
-
-1. **Prepared Statements with Positional Placeholders (`?`)**:
-   All user-supplied search parameters (`title`, `author`, `category`, `query`) and numeric pagination bounds (`LIMIT ? OFFSET ?`) are strictly bound using `PreparedStatement` setters (`stmt.setString(...)`, `stmt.setInt(...)`). This prevents SQL Injection by separating SQL syntax from user data.
-
-2. **Whitelisting Column Names for Dynamic `ORDER BY`**:
-   SQL prepared statements do NOT allow parameter binding (`?`) for SQL keywords or column names in `ORDER BY`. To prevent SQL Injection via `sort` or `order` URL parameters:
-   ```java
-   private static final Set<String> ALLOWED_BOOK_SORT_COLUMNS = Set.of(
-       "id", "title", "author", "isbn", "category", "quantity", "available_quantity", "created_at"
-   );
-   
-   String validSort = ALLOWED_BOOK_SORT_COLUMNS.contains(sort.toLowerCase()) ? sort.toLowerCase() : "id";
-   String validOrder = "desc".equalsIgnoreCase(order) ? "DESC" : "ASC";
-   ```
-
----
-
-## ⚠️ Centralized Input Validation & Field-Level Error Format
-
-When incoming requests fail validation rules (e.g. missing title, invalid email format, non-positive quantity), the API responds with HTTP 400 Bad Request and a structured JSON error body containing a field-level `errors` object:
-
-```json
-{
-  "status": 400,
-  "message": "Validation failed",
-  "errors": {
-    "title": "Book title is required.",
-    "quantity": "Quantity must be a positive integer (> 0)."
-  }
-}
-```
-
----
-
 ## ⚡ JDBC Transaction Handling (Commit & Rollback)
 
-In relational databases (MySQL), a transaction ensures that multiple multi-step SQL operations execute as a single atomic unit (**ACID compliance**). In Level 2, book issuing and returning require modifying both `borrow_records` and `books.available_quantity`.
+Multi-step database operations (issuing/returning books) require modifying both `borrow_records` and `books.available_quantity`. In `BorrowServiceImpl`:
 
-### How Commit and Rollback Work in Core Java JDBC
-
-1. **Auto-Commit Mode**:
-   By default, JDBC connections operate with auto-commit enabled (`conn.getAutoCommit() == true`), meaning every SQL execution is committed immediately and independently.
-
-2. **Starting a Transaction Boundary**:
-   We start a transaction boundary in `BorrowServiceImpl` by turning off auto-commit:
-   ```java
-   Connection conn = DatabaseConnection.getConnection();
-   conn.setAutoCommit(false);
-   ```
-
-3. **Commit (`conn.commit()`)**:
-   When all operations in the business transaction succeed (e.g. validating book/member availability, saving `borrow_records`, and decrementing `books.available_quantity`), `conn.commit()` is called to permanently apply all modifications to MySQL:
-   ```java
-   conn.commit();
-   ```
-
-4. **Rollback (`conn.rollback()`)**:
-   If any operation fails or throws an exception (e.g. `BookUnavailableException` or network failure), `conn.rollback()` is executed in the `catch` block to revert ALL changes back to their original state:
-   ```java
-   } catch (Exception e) {
-       if (conn != null) {
-           conn.rollback();
-       }
-       throw e;
-   }
-   ```
-
-5. **Resource Cleanup**:
-   In the `finally` block, we reset `conn.setAutoCommit(true)` and close the connection to return it cleanly:
-   ```java
-   } finally {
-       if (conn != null) {
-           conn.setAutoCommit(true);
-           conn.close();
-       }
-   }
-   ```
+1. **Transaction Start**: `conn.setAutoCommit(false);`
+2. **Commit**: `conn.commit();` when all steps succeed.
+3. **Rollback**: `conn.rollback();` in `catch` block if any exception occurs.
+4. **Cleanup**: Restore `conn.setAutoCommit(true)` and close `conn` in `finally`.
 
 ---
 
 ## 🚦 Getting Started
 
-### Prerequisites
-
-Ensure you have the following installed on your machine:
-* [Java Development Kit (JDK) 17+](https://adoptium.net/)
-* [Apache Maven 3.6+](https://maven.apache.org/)
-* [MySQL Community Server 8.0+](https://dev.mysql.com/downloads/mysql/)
-
----
-
 ### 1. Database Setup
+Execute the DDL and DML scripts in MySQL:
+```bash
+mysql -u root -p < database/schema.sql
+mysql -u root -p < database/seed.sql
+```
 
-1. Start your local **MySQL Server** on port `3306`.
-2. Import the schema script to create the `library_db` database and initial seed data:
+### 2. Configure Credentials
+Update `src/main/resources/db.properties`:
+```properties
+db.url=jdbc:mysql://localhost:3306/library_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+db.user=root
+db.password=YOUR_MYSQL_PASSWORD
+db.driver=com.mysql.cj.jdbc.Driver
+```
 
-   **PowerShell (Windows):**
-   ```powershell
-   Get-Content database/schema.sql | mysql -u root -p
-   ```
+### 3. Run Unit Tests
+```bash
+mvn test
+```
 
-   **CMD (Windows) / Bash (Linux/macOS):**
-   ```bash
-   mysql -u root -p < database/schema.sql
-   ```
-
-3. Update your database credentials in `src/main/resources/db.properties`:
-   ```properties
-   db.url=jdbc:mysql://localhost:3306/library_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
-   db.user=root
-   db.password=YOUR_MYSQL_PASSWORD
-   db.driver=com.mysql.cj.jdbc.Driver
-   ```
-
----
-
-### 2. Running the Server
-
-#### Option A: Using Maven Command Line
+### 4. Start the Application Server
 ```bash
 mvn clean compile exec:java
 ```
-
-#### Option B: Using an IDE (IntelliJ IDEA / Eclipse / VS Code)
-1. Open the project root folder `LMS` in your IDE.
-2. Locate `src/main/java/com/library/Main.java`.
-3. Right-click `Main.java` and select **Run 'Main.main()'**.
-
-The server will start at `http://localhost:8080`.
+The server starts at `http://localhost:8080`.
 
 ---
 
-### 3. Postman API Testing
+## ✅ Level 2 Completion Checklist
 
-1. Open Postman.
-2. Click **Import** $\rightarrow$ select file [postman/library-api.json](file:///f:/LMS/postman/library-api.json).
-3. Execute pre-configured requests for Books, Members, and Borrowing endpoints.
-
----
-
-## 🚀 Development Roadmap
-
-- [x] **Level 1: Foundation & Basic REST API (Completed)**
-  - JDBC Connection Management (`DatabaseConnection`)
-  - Domain Models (`Book`, `Member`)
-  - DAO Layer CRUD operations (`BookDAOImpl`, `MemberDAOImpl`)
-  - JDK `HttpServer` REST Controllers (`BookController`, `MemberController`)
-  - JSON Request/Response Utilities (`JsonUtil`, `HttpResponseUtil`)
-  - Custom Domain Exceptions (`BookNotFoundException`, `MemberNotFoundException`, `DuplicateEmailException`, `ValidationException`)
-  - Postman v2.1.0 Collection ([library-api.json](file:///f:/LMS/postman/library-api.json))
-
-- [x] **Level 2: Borrowing Management & Transactions (Completed)**
-  - Domain Model & DTO (`BorrowRecord`, `BorrowRequest`)
-  - Transactional DAO methods (`BorrowDAOImpl`, `BookDAOImpl`, `MemberDAOImpl`)
-  - Service Layer (`BorrowService`, `BorrowServiceImpl`)
-  - Borrow & Return Workflow with JDBC Transactions (`conn.setAutoCommit(false)`, `commit()`, `rollback()`)
-  - Late Fine Calculation logic ($2/day)
-  - REST Controller (`BorrowController` mapped to `/api/borrow`)
-  - Custom Borrowing Exceptions (`BorrowRecordNotFoundException`, `BookUnavailableException`, `AlreadyReturnedException`)
-
-- [ ] **Level 3: Portfolio Ready**
-  - Token-based Authentication & Authorization (Roles: ADMIN, MEMBER)
-  - Search, Category Filters, Pagination & Sorting
-  - Automated Unit & Integration Tests
-  - Dockerization & Production Deployment
+- [x] **Layered Architecture**: Uniform `Controller` $\rightarrow$ `Service` $\rightarrow$ `DAO` $\rightarrow$ `MySQL` structure across Books, Members, and Borrowing.
+- [x] **Borrowing & Return Workflow**: Issue available books, verify member & stock, set issue/due dates, calculate late fines ($2/day), prevent duplicate returns.
+- [x] **JDBC Transactions**: Multi-statement operations execute atomically with `commit()` and `rollback()`.
+- [x] **Pagination & Search**: `LIMIT`/`OFFSET` pagination and partial term searching.
+- [x] **SQL Injection Protection**: Prepared statements for values; Whitelisted column names for dynamic `ORDER BY`.
+- [x] **Field-Level Validation & Standard Errors**: Consistent JSON error formatting with field-specific error maps.
+- [x] **Unit Testing**: Suite of JUnit 5 and Mockito tests covering core service logic.
+- [x] **Database Scripts**: Separated pure DDL (`database/schema.sql`) and sample seed data (`database/seed.sql`).
+- [x] **API Documentation & Postman**: Full endpoint specification in `docs/api.md` and complete Postman v2.1.0 collection in `postman/library-api.json`.
+- [x] **GitHub Readiness**: Clean commit history, zero build warnings/errors, and production-grade documentation.
 
 ---
 
 ## 📜 License
 
 This project is open-source and available under the [MIT License](LICENSE).
-

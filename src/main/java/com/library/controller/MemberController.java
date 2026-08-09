@@ -1,13 +1,13 @@
 package com.library.controller;
 
-import com.library.dao.MemberDAO;
-import com.library.dao.MemberDAOImpl;
 import com.library.dto.PageResponse;
 import com.library.exception.DuplicateEmailException;
 import com.library.exception.InvalidQueryParamException;
 import com.library.exception.MemberNotFoundException;
 import com.library.exception.ValidationException;
 import com.library.model.Member;
+import com.library.service.MemberService;
+import com.library.service.MemberServiceImpl;
 import com.library.util.HttpQueryUtil;
 import com.library.util.HttpResponseUtil;
 import com.library.util.JsonUtil;
@@ -17,19 +17,23 @@ import com.sun.net.httpserver.HttpHandler;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.sql.Date;
-import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Optional;
-import java.util.regex.Pattern;
 
 /**
  * HTTP Controller for Member REST endpoints (/api/members, /api/members/search).
+ * Delegates business logic to MemberService.
  */
 public class MemberController implements HttpHandler {
 
-    private final MemberDAO memberDAO = new MemberDAOImpl();
-    private static final Pattern EMAIL_PATTERN = Pattern.compile("^[A-Za-z0-9+_.-]+@(.+)$");
+    private final MemberService memberService;
+
+    public MemberController() {
+        this.memberService = new MemberServiceImpl();
+    }
+
+    public MemberController(MemberService memberService) {
+        this.memberService = memberService;
+    }
 
     @Override
     public void handle(HttpExchange exchange) throws IOException {
@@ -92,7 +96,7 @@ public class MemberController implements HttpHandler {
         String sort = queryParams.getOrDefault("sort", "id");
         String order = queryParams.getOrDefault("order", "asc");
 
-        PageResponse<Member> response = memberDAO.findAll(page, size, sort, order);
+        PageResponse<Member> response = memberService.getAllMembers(page, size, sort, order);
         HttpResponseUtil.sendResponse(exchange, 200, response);
     }
 
@@ -111,91 +115,32 @@ public class MemberController implements HttpHandler {
         String sort = queryParams.getOrDefault("sort", "id");
         String order = queryParams.getOrDefault("order", "asc");
 
-        PageResponse<Member> response = memberDAO.search(queryStr, page, size, sort, order);
+        PageResponse<Member> response = memberService.searchMembers(queryStr, page, size, sort, order);
         HttpResponseUtil.sendResponse(exchange, 200, response);
     }
 
     private void handleGetById(HttpExchange exchange, Long id) throws IOException {
-        Optional<Member> memberOpt = memberDAO.findById(id);
-        Member member = memberOpt.orElseThrow(
-            () -> new MemberNotFoundException("Member not found with ID: " + id)
-        );
+        Member member = memberService.getMemberById(id);
         HttpResponseUtil.sendResponse(exchange, 200, member);
     }
 
     private void handleCreate(HttpExchange exchange) throws IOException {
         String requestBody = readRequestBody(exchange);
         Member member = JsonUtil.fromJson(requestBody, Member.class);
-
-        validateMember(member);
-
-        Optional<Member> existingOpt = memberDAO.findByEmail(member.getEmail());
-        if (existingOpt.isPresent()) {
-            throw new DuplicateEmailException("Email '" + member.getEmail() + "' is already registered to another member.");
-        }
-
-        if (member.getMembershipDate() == null) {
-            member.setMembershipDate(new Date(System.currentTimeMillis()));
-        }
-
-        Member savedMember = memberDAO.save(member);
+        Member savedMember = memberService.createMember(member);
         HttpResponseUtil.sendResponse(exchange, 201, savedMember);
     }
 
     private void handleUpdate(HttpExchange exchange, Long id) throws IOException {
-        memberDAO.findById(id).orElseThrow(
-            () -> new MemberNotFoundException("Member not found with ID: " + id)
-        );
-
         String requestBody = readRequestBody(exchange);
         Member member = JsonUtil.fromJson(requestBody, Member.class);
-
-        validateMember(member);
-        member.setId(id);
-
-        Optional<Member> existingOpt = memberDAO.findByEmail(member.getEmail());
-        if (existingOpt.isPresent() && !existingOpt.get().getId().equals(id)) {
-            throw new DuplicateEmailException("Email '" + member.getEmail() + "' is already registered to another member.");
-        }
-
-        if (member.getMembershipDate() == null) {
-            member.setMembershipDate(new Date(System.currentTimeMillis()));
-        }
-
-        memberDAO.update(member);
-        Member updatedMember = memberDAO.findById(id).orElseThrow(
-            () -> new MemberNotFoundException("Member not found with ID: " + id)
-        );
+        Member updatedMember = memberService.updateMember(id, member);
         HttpResponseUtil.sendResponse(exchange, 200, updatedMember);
     }
 
     private void handleDelete(HttpExchange exchange, Long id) throws IOException {
-        memberDAO.findById(id).orElseThrow(
-            () -> new MemberNotFoundException("Member not found with ID: " + id)
-        );
-        memberDAO.deleteById(id);
+        memberService.deleteMember(id);
         HttpResponseUtil.sendNoContent(exchange);
-    }
-
-    private void validateMember(Member member) {
-        if (member == null) {
-            throw new ValidationException("Member request payload cannot be null.");
-        }
-
-        Map<String, String> errors = new LinkedHashMap<>();
-
-        if (member.getName() == null || member.getName().trim().isEmpty()) {
-            errors.put("name", "Member name is required.");
-        }
-        if (member.getEmail() == null || member.getEmail().trim().isEmpty()) {
-            errors.put("email", "Member email is required.");
-        } else if (!EMAIL_PATTERN.matcher(member.getEmail().trim()).matches()) {
-            errors.put("email", "Invalid email format: " + member.getEmail());
-        }
-
-        if (!errors.isEmpty()) {
-            throw new ValidationException("Validation failed", errors);
-        }
     }
 
     private int parsePositiveInt(String valStr, int defaultVal, String paramName) {

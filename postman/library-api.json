@@ -1,8 +1,8 @@
 {
 	"info": {
 		"_postman_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-		"name": "Library Management System API (Level 1)",
-		"description": "Postman Collection for Library Management System REST API (Books & Members) built with Core Java 17 + JDBC + MySQL.",
+		"name": "Library Management System API (Level 2)",
+		"description": "Postman Collection for Library Management System REST API (Books, Members & Borrowing) built with Core Java 17 + JDBC + MySQL.",
 		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
 	},
 	"item": [

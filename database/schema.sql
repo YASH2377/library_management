@@ -18,7 +18,10 @@ CREATE TABLE books (
     quantity INT NOT NULL DEFAULT 1,
     available_quantity INT NOT NULL DEFAULT 1,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_books_isbn (isbn),
+    INDEX idx_books_title (title),
+    INDEX idx_books_category (category)
 );
 
 -- Table 2: members
@@ -29,7 +32,9 @@ CREATE TABLE members (
     phone VARCHAR(20),
     membership_date DATE NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_members_email (email),
+    INDEX idx_members_name (name)
 );
 
 -- Table 3: borrow_records
@@ -44,16 +49,8 @@ CREATE TABLE borrow_records (
     fine DECIMAL(10,2) DEFAULT 0.00,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (book_id) REFERENCES books(id) ON DELETE CASCADE,
-    FOREIGN KEY (member_id) REFERENCES members(id) ON DELETE CASCADE
+    FOREIGN KEY (member_id) REFERENCES members(id) ON DELETE CASCADE,
+    INDEX idx_borrow_book (book_id),
+    INDEX idx_borrow_member (member_id),
+    INDEX idx_borrow_status (status)
 );
-
--- Sample Seed Data
-INSERT INTO books (title, author, isbn, category, quantity, available_quantity) 
-VALUES ('Effective Java', 'Joshua Bloch', '9780134685991', 'Programming', 5, 4);
-
-INSERT INTO members (name, email, phone, membership_date) 
-VALUES ('John Doe', 'john.doe@example.com', '123-456-7890', CURRENT_DATE);
-
-INSERT INTO borrow_records (book_id, member_id, issue_date, due_date, status, fine)
-VALUES (1, 1, CURRENT_DATE, DATE_ADD(CURRENT_DATE, INTERVAL 14 DAY), 'ISSUED', 0.00);
-

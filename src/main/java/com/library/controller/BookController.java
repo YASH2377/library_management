@@ -1,13 +1,13 @@
 package com.library.controller;
 
-import com.library.dao.BookDAO;
-import com.library.dao.BookDAOImpl;
 import com.library.dto.PageResponse;
 import com.library.exception.BookNotFoundException;
 import com.library.exception.DuplicateIsbnException;
 import com.library.exception.InvalidQueryParamException;
 import com.library.exception.ValidationException;
 import com.library.model.Book;
+import com.library.service.BookService;
+import com.library.service.BookServiceImpl;
 import com.library.util.HttpQueryUtil;
 import com.library.util.HttpResponseUtil;
 import com.library.util.JsonUtil;
@@ -17,17 +17,23 @@ import com.sun.net.httpserver.HttpHandler;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Optional;
 
 /**
  * HTTP Controller for Book REST endpoints.
- * Handles /api/books, /api/books/{id}, and /api/books/search.
+ * Delegates business logic to BookService.
  */
 public class BookController implements HttpHandler {
 
-    private final BookDAO bookDAO = new BookDAOImpl();
+    private final BookService bookService;
+
+    public BookController() {
+        this.bookService = new BookServiceImpl();
+    }
+
+    public BookController(BookService bookService) {
+        this.bookService = bookService;
+    }
 
     @Override
     public void handle(HttpExchange exchange) throws IOException {
@@ -90,7 +96,7 @@ public class BookController implements HttpHandler {
         String sort = queryParams.getOrDefault("sort", "id");
         String order = queryParams.getOrDefault("order", "asc");
 
-        PageResponse<Book> response = bookDAO.findAll(page, size, sort, order);
+        PageResponse<Book> response = bookService.getAllBooks(page, size, sort, order);
         HttpResponseUtil.sendResponse(exchange, 200, response);
     }
 
@@ -105,102 +111,32 @@ public class BookController implements HttpHandler {
         String sort = queryParams.getOrDefault("sort", "id");
         String order = queryParams.getOrDefault("order", "asc");
 
-        PageResponse<Book> response = bookDAO.search(title, author, category, page, size, sort, order);
+        PageResponse<Book> response = bookService.searchBooks(title, author, category, page, size, sort, order);
         HttpResponseUtil.sendResponse(exchange, 200, response);
     }
 
     private void handleGetById(HttpExchange exchange, Long id) throws IOException {
-        Optional<Book> bookOpt = bookDAO.findById(id);
-        Book book = bookOpt.orElseThrow(
-            () -> new BookNotFoundException("Book not found with ID: " + id)
-        );
+        Book book = bookService.getBookById(id);
         HttpResponseUtil.sendResponse(exchange, 200, book);
     }
 
     private void handleCreate(HttpExchange exchange) throws IOException {
         String requestBody = readRequestBody(exchange);
         Book book = JsonUtil.fromJson(requestBody, Book.class);
-
-        validateBook(book);
-
-        // Check for duplicate ISBN
-        Optional<Book> existingIsbn = bookDAO.findByIsbn(book.getIsbn());
-        if (existingIsbn.isPresent()) {
-            throw new DuplicateIsbnException("Book with ISBN '" + book.getIsbn() + "' already exists.");
-        }
-
-        if (book.getAvailableQuantity() == null) {
-            book.setAvailableQuantity(book.getQuantity());
-        }
-
-        Book savedBook = bookDAO.save(book);
+        Book savedBook = bookService.createBook(book);
         HttpResponseUtil.sendResponse(exchange, 201, savedBook);
     }
 
     private void handleUpdate(HttpExchange exchange, Long id) throws IOException {
-        bookDAO.findById(id).orElseThrow(
-            () -> new BookNotFoundException("Book not found with ID: " + id)
-        );
-
         String requestBody = readRequestBody(exchange);
         Book book = JsonUtil.fromJson(requestBody, Book.class);
-
-        validateBook(book);
-        book.setId(id);
-
-        Optional<Book> existingIsbn = bookDAO.findByIsbn(book.getIsbn());
-        if (existingIsbn.isPresent() && !existingIsbn.get().getId().equals(id)) {
-            throw new DuplicateIsbnException("Book with ISBN '" + book.getIsbn() + "' already exists on another record.");
-        }
-
-        if (book.getAvailableQuantity() == null) {
-            book.setAvailableQuantity(book.getQuantity());
-        }
-
-        bookDAO.update(book);
-        Book updatedBook = bookDAO.findById(id).orElseThrow(
-            () -> new BookNotFoundException("Book not found with ID: " + id)
-        );
+        Book updatedBook = bookService.updateBook(id, book);
         HttpResponseUtil.sendResponse(exchange, 200, updatedBook);
     }
 
     private void handleDelete(HttpExchange exchange, Long id) throws IOException {
-        bookDAO.findById(id).orElseThrow(
-            () -> new BookNotFoundException("Book not found with ID: " + id)
-        );
-        bookDAO.deleteById(id);
+        bookService.deleteBook(id);
         HttpResponseUtil.sendNoContent(exchange);
-    }
-
-    private void validateBook(Book book) {
-        if (book == null) {
-            throw new ValidationException("Request payload cannot be null.");
-        }
-
-        Map<String, String> errors = new LinkedHashMap<>();
-
-        if (book.getTitle() == null || book.getTitle().trim().isEmpty()) {
-            errors.put("title", "Book title is required.");
-        }
-        if (book.getAuthor() == null || book.getAuthor().trim().isEmpty()) {
-            errors.put("author", "Book author is required.");
-        }
-        if (book.getIsbn() == null || book.getIsbn().trim().isEmpty()) {
-            errors.put("isbn", "Book ISBN is required.");
-        }
-        if (book.getQuantity() == null || book.getQuantity() <= 0) {
-            errors.put("quantity", "Quantity must be a positive integer (> 0).");
-        }
-        if (book.getAvailableQuantity() != null && book.getAvailableQuantity() < 0) {
-            errors.put("availableQuantity", "Available quantity cannot be negative.");
-        }
-        if (book.getQuantity() != null && book.getAvailableQuantity() != null && book.getAvailableQuantity() > book.getQuantity()) {
-            errors.put("availableQuantity", "Available quantity cannot exceed total quantity.");
-        }
-
-        if (!errors.isEmpty()) {
-            throw new ValidationException("Validation failed", errors);
-        }
     }
 
     private int parsePositiveInt(String valStr, int defaultVal, String paramName) {
