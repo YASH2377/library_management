@@ -1,12 +1,14 @@
 package com.library.dao;
 
 import com.library.config.DatabaseConnection;
+import com.library.dto.PageResponse;
 import com.library.model.Member;
 
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * JDBC Implementation of the MemberDAO interface.
@@ -87,6 +89,10 @@ public class MemberDAOImpl implements MemberDAO {
         return Optional.empty();
     }
 
+    private static final Set<String> ALLOWED_MEMBER_SORT_COLUMNS = Set.of(
+        "id", "name", "email", "phone", "membership_date", "created_at"
+    );
+
     @Override
     public List<Member> findAll() {
         List<Member> members = new ArrayList<>();
@@ -102,6 +108,69 @@ public class MemberDAOImpl implements MemberDAO {
             throw new RuntimeException("Error retrieving all members: " + e.getMessage(), e);
         }
         return members;
+    }
+
+    @Override
+    public PageResponse<Member> findAll(int page, int size, String sort, String order) {
+        return search(null, page, size, sort, order);
+    }
+
+    @Override
+    public PageResponse<Member> search(String queryStr, int page, int size, String sort, String order) {
+        String validSort = ALLOWED_MEMBER_SORT_COLUMNS.contains(sort != null ? sort.toLowerCase() : "") ? sort.toLowerCase() : "id";
+        String validOrder = "desc".equalsIgnoreCase(order) ? "DESC" : "ASC";
+
+        StringBuilder whereClause = new StringBuilder(" WHERE 1=1");
+        List<Object> params = new ArrayList<>();
+
+        if (queryStr != null && !queryStr.trim().isEmpty()) {
+            whereClause.append(" AND (LOWER(name) LIKE ? OR LOWER(email) LIKE ? OR phone LIKE ?)");
+            String term = "%" + queryStr.trim().toLowerCase() + "%";
+            params.add(term);
+            params.add(term);
+            params.add(term);
+        }
+
+        String countSql = "SELECT COUNT(*) FROM members" + whereClause;
+        long totalElements = 0;
+
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement countStmt = conn.prepareStatement(countSql)) {
+            for (int i = 0; i < params.size(); i++) {
+                countStmt.setObject(i + 1, params.get(i));
+            }
+            try (ResultSet rs = countStmt.executeQuery()) {
+                if (rs.next()) {
+                    totalElements = rs.getLong(1);
+                }
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Error counting members for search: " + e.getMessage(), e);
+        }
+
+        int offset = (page - 1) * size;
+        String dataSql = "SELECT * FROM members" + whereClause + " ORDER BY " + validSort + " " + validOrder + " LIMIT ? OFFSET ?";
+
+        List<Member> members = new ArrayList<>();
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(dataSql)) {
+            int idx = 1;
+            for (Object param : params) {
+                stmt.setObject(idx++, param);
+            }
+            stmt.setInt(idx++, size);
+            stmt.setInt(idx, offset);
+
+            try (ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) {
+                    members.add(mapResultSetToMember(rs));
+                }
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Error executing paginated member query: " + e.getMessage(), e);
+        }
+
+        return new PageResponse<>(members, page, size, totalElements);
     }
 
     @Override

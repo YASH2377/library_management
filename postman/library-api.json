@@ -10,16 +10,76 @@
 			"name": "Books",
 			"item": [
 				{
-					"name": "GET All Books",
+					"name": "GET All Books (Paginated & Sorted)",
 					"request": {
 						"method": "GET",
 						"header": [],
 						"url": {
-							"raw": "http://localhost:8080/api/books",
+							"raw": "http://localhost:8080/api/books?page=1&size=10&sort=title&order=asc",
 							"protocol": "http",
 							"host": ["localhost"],
 							"port": "8080",
-							"path": ["api", "books"]
+							"path": ["api", "books"],
+							"query": [
+								{ "key": "page", "value": "1" },
+								{ "key": "size", "value": "10" },
+								{ "key": "sort", "value": "title" },
+								{ "key": "order", "value": "asc" }
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "GET Search Books by Title",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8080/api/books/search?title=java",
+							"protocol": "http",
+							"host": ["localhost"],
+							"port": "8080",
+							"path": ["api", "books", "search"],
+							"query": [
+								{ "key": "title", "value": "java" }
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "GET Search Books by Author",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8080/api/books/search?author=martin",
+							"protocol": "http",
+							"host": ["localhost"],
+							"port": "8080",
+							"path": ["api", "books", "search"],
+							"query": [
+								{ "key": "author", "value": "martin" }
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "GET Search Books by Category",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8080/api/books/search?category=programming",
+							"protocol": "http",
+							"host": ["localhost"],
+							"port": "8080",
+							"path": ["api", "books", "search"],
+							"query": [
+								{ "key": "category", "value": "programming" }
+							]
 						}
 					},
 					"response": []

@@ -2,8 +2,13 @@ package com.library.controller;
 
 import com.library.dao.BookDAO;
 import com.library.dao.BookDAOImpl;
+import com.library.dto.PageResponse;
 import com.library.exception.BookNotFoundException;
+import com.library.exception.DuplicateIsbnException;
+import com.library.exception.InvalidQueryParamException;
+import com.library.exception.ValidationException;
 import com.library.model.Book;
+import com.library.util.HttpQueryUtil;
 import com.library.util.HttpResponseUtil;
 import com.library.util.JsonUtil;
 import com.sun.net.httpserver.HttpExchange;
@@ -12,46 +17,33 @@ import com.sun.net.httpserver.HttpHandler;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 
 /**
  * HTTP Controller for Book REST endpoints.
- * Implements HttpHandler to receive requests from the JDK HttpServer.
- *
- * Educational Notes:
- * - This class is the "Controller" in the Controller-DAO-Model architecture.
- * - It does NOT contain SQL or business logic — only HTTP request/response handling.
- * - The single handle() method receives ALL requests to /api/books and routes them
- *   based on HTTP method (GET, POST, PUT, DELETE) and path structure.
- *
- * Request Flow:
- *   Postman → HttpServer → BookController.handle() → BookDAOImpl → JDBC → MySQL
- *                                                                        ↓
- *   Postman ← JSON Response ← HttpResponseUtil ← BookController ← Book object
+ * Handles /api/books, /api/books/{id}, and /api/books/search.
  */
 public class BookController implements HttpHandler {
 
     private final BookDAO bookDAO = new BookDAOImpl();
 
-    /**
-     * Main entry point — called by HttpServer for every request to /api/books.
-     * Routes to the appropriate handler method based on HTTP method and path.
-     */
     @Override
     public void handle(HttpExchange exchange) throws IOException {
         try {
-            String method = exchange.getRequestMethod();      // GET, POST, PUT, DELETE
-            String path = exchange.getRequestURI().getPath();  // /api/books or /api/books/5
+            String method = exchange.getRequestMethod();
+            String path = exchange.getRequestURI().getPath();
 
-            // Remove trailing slash for consistent matching
             if (path.endsWith("/") && path.length() > 1) {
                 path = path.substring(0, path.length() - 1);
             }
 
             switch (method) {
                 case "GET":
-                    if (path.equals("/api/books")) {
+                    if (path.equals("/api/books/search")) {
+                        handleSearch(exchange);
+                    } else if (path.equals("/api/books")) {
                         handleGetAll(exchange);
                     } else {
                         Long id = extractId(path);
@@ -78,27 +70,45 @@ public class BookController implements HttpHandler {
             }
         } catch (BookNotFoundException e) {
             HttpResponseUtil.sendError(exchange, 404, e.getMessage());
-        } catch (NumberFormatException e) {
-            HttpResponseUtil.sendError(exchange, 400, "Invalid book ID format. ID must be a number.");
+        } catch (DuplicateIsbnException e) {
+            HttpResponseUtil.sendError(exchange, 409, e.getMessage());
+        } catch (ValidationException e) {
+            HttpResponseUtil.sendError(exchange, 400, e.getMessage(), e.getErrors());
+        } catch (InvalidQueryParamException | NumberFormatException e) {
+            HttpResponseUtil.sendError(exchange, 400, e.getMessage());
         } catch (Exception e) {
-            System.err.println("Internal Server Error: " + e.getMessage());
+            System.err.println("Internal Server Error in BookController: " + e.getMessage());
             e.printStackTrace();
             HttpResponseUtil.sendError(exchange, 500, "Internal Server Error");
         }
     }
 
-    /**
-     * GET /api/books — Retrieve all books from the database.
-     */
     private void handleGetAll(HttpExchange exchange) throws IOException {
-        List<Book> books = bookDAO.findAll();
-        HttpResponseUtil.sendResponse(exchange, 200, books);
+        Map<String, String> queryParams = HttpQueryUtil.parseQueryParams(exchange.getRequestURI());
+        int page = parsePositiveInt(queryParams.get("page"), 1, "page");
+        int size = parsePositiveInt(queryParams.get("size"), 10, "size");
+        String sort = queryParams.getOrDefault("sort", "id");
+        String order = queryParams.getOrDefault("order", "asc");
+
+        PageResponse<Book> response = bookDAO.findAll(page, size, sort, order);
+        HttpResponseUtil.sendResponse(exchange, 200, response);
     }
 
-    /**
-     * GET /api/books/{id} — Retrieve a single book by its ID.
-     * Throws BookNotFoundException if the ID doesn't exist.
-     */
+    private void handleSearch(HttpExchange exchange) throws IOException {
+        Map<String, String> queryParams = HttpQueryUtil.parseQueryParams(exchange.getRequestURI());
+        String title = queryParams.get("title");
+        String author = queryParams.get("author");
+        String category = queryParams.get("category");
+
+        int page = parsePositiveInt(queryParams.get("page"), 1, "page");
+        int size = parsePositiveInt(queryParams.get("size"), 10, "size");
+        String sort = queryParams.getOrDefault("sort", "id");
+        String order = queryParams.getOrDefault("order", "asc");
+
+        PageResponse<Book> response = bookDAO.search(title, author, category, page, size, sort, order);
+        HttpResponseUtil.sendResponse(exchange, 200, response);
+    }
+
     private void handleGetById(HttpExchange exchange, Long id) throws IOException {
         Optional<Book> bookOpt = bookDAO.findById(id);
         Book book = bookOpt.orElseThrow(
@@ -107,43 +117,53 @@ public class BookController implements HttpHandler {
         HttpResponseUtil.sendResponse(exchange, 200, book);
     }
 
-    /**
-     * POST /api/books — Create a new book from the JSON request body.
-     * Returns the saved book (with generated ID) and 201 Created status.
-     */
     private void handleCreate(HttpExchange exchange) throws IOException {
         String requestBody = readRequestBody(exchange);
         Book book = JsonUtil.fromJson(requestBody, Book.class);
+
+        validateBook(book);
+
+        // Check for duplicate ISBN
+        Optional<Book> existingIsbn = bookDAO.findByIsbn(book.getIsbn());
+        if (existingIsbn.isPresent()) {
+            throw new DuplicateIsbnException("Book with ISBN '" + book.getIsbn() + "' already exists.");
+        }
+
+        if (book.getAvailableQuantity() == null) {
+            book.setAvailableQuantity(book.getQuantity());
+        }
+
         Book savedBook = bookDAO.save(book);
         HttpResponseUtil.sendResponse(exchange, 201, savedBook);
     }
 
-    /**
-     * PUT /api/books/{id} — Update an existing book with data from the JSON request body.
-     * Throws BookNotFoundException if the ID doesn't exist.
-     */
     private void handleUpdate(HttpExchange exchange, Long id) throws IOException {
-        // First verify the book exists
         bookDAO.findById(id).orElseThrow(
             () -> new BookNotFoundException("Book not found with ID: " + id)
         );
 
         String requestBody = readRequestBody(exchange);
         Book book = JsonUtil.fromJson(requestBody, Book.class);
-        book.setId(id);  // Ensure the ID from the URL is used, not from the body
+
+        validateBook(book);
+        book.setId(id);
+
+        Optional<Book> existingIsbn = bookDAO.findByIsbn(book.getIsbn());
+        if (existingIsbn.isPresent() && !existingIsbn.get().getId().equals(id)) {
+            throw new DuplicateIsbnException("Book with ISBN '" + book.getIsbn() + "' already exists on another record.");
+        }
+
+        if (book.getAvailableQuantity() == null) {
+            book.setAvailableQuantity(book.getQuantity());
+        }
 
         bookDAO.update(book);
-        // Fetch the updated book to return the latest state
         Book updatedBook = bookDAO.findById(id).orElseThrow(
             () -> new BookNotFoundException("Book not found with ID: " + id)
         );
         HttpResponseUtil.sendResponse(exchange, 200, updatedBook);
     }
 
-    /**
-     * DELETE /api/books/{id} — Delete a book by its ID.
-     * Throws BookNotFoundException if the ID doesn't exist.
-     */
     private void handleDelete(HttpExchange exchange, Long id) throws IOException {
         bookDAO.findById(id).orElseThrow(
             () -> new BookNotFoundException("Book not found with ID: " + id)
@@ -152,23 +172,58 @@ public class BookController implements HttpHandler {
         HttpResponseUtil.sendNoContent(exchange);
     }
 
-    /**
-     * Extract the numeric ID from the request path.
-     * Example: "/api/books/5" → 5L
-     *
-     * @throws NumberFormatException if the path segment is not a valid number
-     */
+    private void validateBook(Book book) {
+        if (book == null) {
+            throw new ValidationException("Request payload cannot be null.");
+        }
+
+        Map<String, String> errors = new LinkedHashMap<>();
+
+        if (book.getTitle() == null || book.getTitle().trim().isEmpty()) {
+            errors.put("title", "Book title is required.");
+        }
+        if (book.getAuthor() == null || book.getAuthor().trim().isEmpty()) {
+            errors.put("author", "Book author is required.");
+        }
+        if (book.getIsbn() == null || book.getIsbn().trim().isEmpty()) {
+            errors.put("isbn", "Book ISBN is required.");
+        }
+        if (book.getQuantity() == null || book.getQuantity() <= 0) {
+            errors.put("quantity", "Quantity must be a positive integer (> 0).");
+        }
+        if (book.getAvailableQuantity() != null && book.getAvailableQuantity() < 0) {
+            errors.put("availableQuantity", "Available quantity cannot be negative.");
+        }
+        if (book.getQuantity() != null && book.getAvailableQuantity() != null && book.getAvailableQuantity() > book.getQuantity()) {
+            errors.put("availableQuantity", "Available quantity cannot exceed total quantity.");
+        }
+
+        if (!errors.isEmpty()) {
+            throw new ValidationException("Validation failed", errors);
+        }
+    }
+
+    private int parsePositiveInt(String valStr, int defaultVal, String paramName) {
+        if (valStr == null || valStr.trim().isEmpty()) {
+            return defaultVal;
+        }
+        try {
+            int val = Integer.parseInt(valStr);
+            if (val <= 0) {
+                throw new InvalidQueryParamException("Query parameter '" + paramName + "' must be greater than zero.");
+            }
+            return val;
+        } catch (NumberFormatException e) {
+            throw new InvalidQueryParamException("Invalid number format for query parameter '" + paramName + "': " + valStr);
+        }
+    }
+
     private Long extractId(String path) {
         String[] segments = path.split("/");
-        // Path: /api/books/{id} → segments = ["", "api", "books", "{id}"]
         String idStr = segments[segments.length - 1];
         return Long.parseLong(idStr);
     }
 
-    /**
-     * Read the full request body as a UTF-8 string.
-     * The InputStream from HttpExchange must be fully consumed.
-     */
     private String readRequestBody(HttpExchange exchange) throws IOException {
         try (InputStream is = exchange.getRequestBody()) {
             return new String(is.readAllBytes(), StandardCharsets.UTF_8);

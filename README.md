@@ -124,16 +124,18 @@ LMS/
 ### Books API (`/api/books`)
 | Method | Endpoint | Action | Status Code |
 | :--- | :--- | :--- | :--- |
-| **GET** | `/api/books` | Get all books | `200 OK` |
+| **GET** | `/api/books` | Get all books (supports `page`, `size`, `sort`, `order`) | `200 OK` |
+| **GET** | `/api/books/search` | Search books by `title`, `author`, or `category` | `200 OK` |
 | **GET** | `/api/books/{id}` | Get book by ID | `200 OK` / `404 Not Found` |
-| **POST** | `/api/books` | Add new book | `201 Created` / `400 Bad Request` |
-| **PUT** | `/api/books/{id}` | Update book | `200 OK` / `404 Not Found` |
+| **POST** | `/api/books` | Add new book | `201 Created` / `400 Bad Request` / `409 Conflict` |
+| **PUT** | `/api/books/{id}` | Update book | `200 OK` / `404 Not Found` / `409 Conflict` |
 | **DELETE** | `/api/books/{id}` | Delete book | `204 No Content` / `404 Not Found` |
 
 ### Members API (`/api/members`)
 | Method | Endpoint | Action | Status Code |
 | :--- | :--- | :--- | :--- |
-| **GET** | `/api/members` | Get all members | `200 OK` |
+| **GET** | `/api/members` | Get all members (supports `page`, `size`, `sort`, `order`) | `200 OK` |
+| **GET** | `/api/members/search` | Search members by `name`, `email`, or `phone` | `200 OK` |
 | **GET** | `/api/members/{id}` | Get member by ID | `200 OK` / `404 Not Found` |
 | **POST** | `/api/members` | Register new member | `201 Created` / `400 Bad Request` / `409 Conflict` |
 | **PUT** | `/api/members/{id}` | Update member | `200 OK` / `404 Not Found` / `409 Conflict` |
@@ -146,6 +148,62 @@ LMS/
 | **GET** | `/api/borrow` | Get all borrow records | `200 OK` |
 | **GET** | `/api/borrow/{id}` | Get borrow record by ID | `200 OK` / `404 Not Found` |
 | **PUT** | `/api/borrow/{id}/return` | Return a borrowed book | `200 OK` / `400 Bad Request` / `404 Not Found` |
+
+---
+
+## 📖 How Pagination (LIMIT & OFFSET) Works in MySQL
+
+Pagination allows splitting large query results into manageable pages. In MySQL:
+
+1. **`LIMIT`**: Specifies the maximum number of rows to return per page (`size`).
+2. **`OFFSET`**: Specifies the starting row index to skip before returning results.
+
+### Offset Calculation Formula
+$$\text{offset} = (\text{page} - 1) \times \text{size}$$
+
+* **Page 1** (10 records): `LIMIT 10 OFFSET 0` (rows 1 to 10)
+* **Page 2** (10 records): `LIMIT 10 OFFSET 10` (rows 11 to 20)
+* **Page 3** (10 records): `LIMIT 10 OFFSET 20` (rows 21 to 30)
+
+### SQL Query Construction
+```sql
+SELECT * FROM books WHERE 1=1 AND LOWER(title) LIKE ? ORDER BY title ASC LIMIT ? OFFSET ?;
+```
+
+---
+
+## 🛡️ Protection Against SQL Injection & Sorting Whitelisting
+
+1. **Prepared Statements with Positional Placeholders (`?`)**:
+   All user-supplied search parameters (`title`, `author`, `category`, `query`) and numeric pagination bounds (`LIMIT ? OFFSET ?`) are strictly bound using `PreparedStatement` setters (`stmt.setString(...)`, `stmt.setInt(...)`). This prevents SQL Injection by separating SQL syntax from user data.
+
+2. **Whitelisting Column Names for Dynamic `ORDER BY`**:
+   SQL prepared statements do NOT allow parameter binding (`?`) for SQL keywords or column names in `ORDER BY`. To prevent SQL Injection via `sort` or `order` URL parameters:
+   ```java
+   private static final Set<String> ALLOWED_BOOK_SORT_COLUMNS = Set.of(
+       "id", "title", "author", "isbn", "category", "quantity", "available_quantity", "created_at"
+   );
+   
+   String validSort = ALLOWED_BOOK_SORT_COLUMNS.contains(sort.toLowerCase()) ? sort.toLowerCase() : "id";
+   String validOrder = "desc".equalsIgnoreCase(order) ? "DESC" : "ASC";
+   ```
+
+---
+
+## ⚠️ Centralized Input Validation & Field-Level Error Format
+
+When incoming requests fail validation rules (e.g. missing title, invalid email format, non-positive quantity), the API responds with HTTP 400 Bad Request and a structured JSON error body containing a field-level `errors` object:
+
+```json
+{
+  "status": 400,
+  "message": "Validation failed",
+  "errors": {
+    "title": "Book title is required.",
+    "quantity": "Quantity must be a positive integer (> 0)."
+  }
+}
+```
 
 ---
 

@@ -1,5 +1,6 @@
 package com.library.dao;
 
+import com.library.dto.PageResponse;
 import com.library.model.Member;
 import java.sql.Connection;
 import java.util.List;
@@ -15,6 +16,8 @@ public interface MemberDAO {
     Optional<Member> findById(Connection conn, Long id);
     Optional<Member> findByEmail(String email);
     List<Member> findAll();
+    PageResponse<Member> findAll(int page, int size, String sort, String order);
+    PageResponse<Member> search(String queryStr, int page, int size, String sort, String order);
     boolean update(Member member);
     boolean deleteById(Long id);
 }

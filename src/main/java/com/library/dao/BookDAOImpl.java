@@ -1,12 +1,14 @@
 package com.library.dao;
 
 import com.library.config.DatabaseConnection;
+import com.library.dto.PageResponse;
 import com.library.model.Book;
 
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * JDBC Implementation of the BookDAO interface.
@@ -98,6 +100,27 @@ public class BookDAOImpl implements BookDAO {
         }
     }
 
+    private static final Set<String> ALLOWED_BOOK_SORT_COLUMNS = Set.of(
+        "id", "title", "author", "isbn", "category", "quantity", "available_quantity", "created_at"
+    );
+
+    @Override
+    public Optional<Book> findByIsbn(String isbn) {
+        String sql = "SELECT * FROM books WHERE isbn = ?";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, isbn);
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    return Optional.of(mapResultSetToBook(rs));
+                }
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Error finding book by ISBN (" + isbn + "): " + e.getMessage(), e);
+        }
+        return Optional.empty();
+    }
+
     @Override
     public List<Book> findAll() {
         List<Book> books = new ArrayList<>();
@@ -113,6 +136,74 @@ public class BookDAOImpl implements BookDAO {
             throw new RuntimeException("Error retrieving all books: " + e.getMessage(), e);
         }
         return books;
+    }
+
+    @Override
+    public PageResponse<Book> findAll(int page, int size, String sort, String order) {
+        return search(null, null, null, page, size, sort, order);
+    }
+
+    @Override
+    public PageResponse<Book> search(String title, String author, String category, int page, int size, String sort, String order) {
+        String validSort = ALLOWED_BOOK_SORT_COLUMNS.contains(sort != null ? sort.toLowerCase() : "") ? sort.toLowerCase() : "id";
+        String validOrder = "desc".equalsIgnoreCase(order) ? "DESC" : "ASC";
+
+        StringBuilder whereClause = new StringBuilder(" WHERE 1=1");
+        List<Object> params = new ArrayList<>();
+
+        if (title != null && !title.trim().isEmpty()) {
+            whereClause.append(" AND LOWER(title) LIKE ?");
+            params.add("%" + title.trim().toLowerCase() + "%");
+        }
+        if (author != null && !author.trim().isEmpty()) {
+            whereClause.append(" AND LOWER(author) LIKE ?");
+            params.add("%" + author.trim().toLowerCase() + "%");
+        }
+        if (category != null && !category.trim().isEmpty()) {
+            whereClause.append(" AND LOWER(category) LIKE ?");
+            params.add("%" + category.trim().toLowerCase() + "%");
+        }
+
+        String countSql = "SELECT COUNT(*) FROM books" + whereClause;
+        long totalElements = 0;
+
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement countStmt = conn.prepareStatement(countSql)) {
+            for (int i = 0; i < params.size(); i++) {
+                countStmt.setObject(i + 1, params.get(i));
+            }
+            try (ResultSet rs = countStmt.executeQuery()) {
+                if (rs.next()) {
+                    totalElements = rs.getLong(1);
+                }
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Error counting books for search: " + e.getMessage(), e);
+        }
+
+        int offset = (page - 1) * size;
+        String dataSql = "SELECT * FROM books" + whereClause + " ORDER BY " + validSort + " " + validOrder + " LIMIT ? OFFSET ?";
+
+        List<Book> books = new ArrayList<>();
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(dataSql)) {
+            int idx = 1;
+            for (Object param : params) {
+                stmt.setObject(idx++, param);
+            }
+            stmt.setInt(idx++, size);
+            stmt.setInt(idx, offset);
+
+            try (ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) {
+                    books.add(mapResultSetToBook(rs));
+                }
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Error executing paginated book query: " + e.getMessage(), e);
+        }
+
+        return new PageResponse<>(books, page, size, totalElements);
     }
 
     @Override
