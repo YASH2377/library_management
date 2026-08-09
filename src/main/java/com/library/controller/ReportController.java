@@ -8,7 +8,6 @@ import com.library.service.ReportServiceImpl;
 import com.library.util.HttpQueryUtil;
 import com.library.util.HttpResponseUtil;
 import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -20,7 +19,7 @@ import java.util.Map;
  * HTTP Controller for Library Analytics & Reporting endpoints (/api/reports/*).
  * Protected under ADMIN role authorization.
  */
-public class ReportController implements HttpHandler {
+public class ReportController extends BaseController {
 
     private static final Logger logger = LoggerFactory.getLogger(ReportController.class);
     private final ReportService reportService;

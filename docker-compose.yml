@@ -1,0 +1,45 @@
+version: '3.8'
+
+services:
+  # MySQL Database Service
+  db:
+    image: mysql:8.0
+    container_name: lms_mysql_db
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: yash2006
+      MYSQL_DATABASE: library_db
+    ports:
+      - "3306:3306"
+    volumes:
+      - lms_db_data:/var/lib/mysql
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/1_schema.sql:ro
+      - ./database/seed.sql:/docker-entrypoint-initdb.d/2_seed.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-pyash2006"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Core Java REST API Backend Service
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: lms_java_app
+    restart: always
+    ports:
+      - "8080:8080"
+    environment:
+      DB_URL: "jdbc:mysql://db:3306/library_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+      DB_USER: "root"
+      DB_PASSWORD: "yash2006"
+      SERVER_PORT: "8080"
+      FINE_PER_DAY: "2.00"
+      JWT_SECRET: "library-management-system-super-secret-key-2026"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  lms_db_data:

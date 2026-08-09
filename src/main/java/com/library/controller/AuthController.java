@@ -10,19 +10,16 @@ import com.library.service.AuthServiceImpl;
 import com.library.util.HttpResponseUtil;
 import com.library.util.JsonUtil;
 import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpHandler;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 
 /**
  * HTTP Controller for Authentication endpoints (/api/auth/register and /api/auth/login).
  */
-public class AuthController implements HttpHandler {
+public class AuthController extends BaseController {
 
     private static final Logger logger = LoggerFactory.getLogger(AuthController.class);
     private final AuthService authService;
@@ -78,11 +75,5 @@ public class AuthController implements HttpHandler {
         LoginRequest request = JsonUtil.fromJson(requestBody, LoginRequest.class);
         AuthResponse response = authService.login(request);
         HttpResponseUtil.sendResponse(exchange, 200, response);
-    }
-
-    private String readRequestBody(HttpExchange exchange) throws IOException {
-        try (InputStream is = exchange.getRequestBody()) {
-            return new String(is.readAllBytes(), StandardCharsets.UTF_8);
-        }
     }
 }

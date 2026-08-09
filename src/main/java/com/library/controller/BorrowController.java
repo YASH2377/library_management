@@ -8,14 +8,11 @@ import com.library.service.BorrowServiceImpl;
 import com.library.util.HttpResponseUtil;
 import com.library.util.JsonUtil;
 import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpHandler;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
@@ -28,7 +25,7 @@ import java.util.List;
  * GET  /api/borrow/{id}
  * PUT  /api/borrow/{id}/return
  */
-public class BorrowController implements HttpHandler {
+public class BorrowController extends BaseController {
 
     private static final Logger logger = LoggerFactory.getLogger(BorrowController.class);
     private final BorrowService borrowService;
@@ -72,7 +69,7 @@ public class BorrowController implements HttpHandler {
 
                 case "PUT":
                     if (path.endsWith("/return")) {
-                        Long id = extractReturnId(path);
+                        Long id = extractIdFromHistoryPath(path, "/return");
                         handleReturn(exchange, id);
                     } else {
                         HttpResponseUtil.sendError(exchange, 404, "Endpoint Not Found");
@@ -114,22 +111,5 @@ public class BorrowController implements HttpHandler {
     private void handleReturn(HttpExchange exchange, Long id) throws IOException {
         BorrowRecord record = borrowService.returnBook(id);
         HttpResponseUtil.sendResponse(exchange, 200, record);
-    }
-
-    private Long extractId(String path) {
-        String[] segments = path.split("/");
-        return Long.parseLong(segments[segments.length - 1]);
-    }
-
-    private Long extractReturnId(String path) {
-        // Path format: /api/borrow/{id}/return -> segments = ["", "api", "borrow", "{id}", "return"]
-        String[] segments = path.split("/");
-        return Long.parseLong(segments[segments.length - 2]);
-    }
-
-    private String readRequestBody(HttpExchange exchange) throws IOException {
-        try (InputStream is = exchange.getRequestBody()) {
-            return new String(is.readAllBytes(), StandardCharsets.UTF_8);
-        }
     }
 }

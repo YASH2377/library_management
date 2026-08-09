@@ -12,14 +12,11 @@ import com.library.util.HttpQueryUtil;
 import com.library.util.HttpResponseUtil;
 import com.library.util.JsonUtil;
 import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpHandler;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
@@ -27,7 +24,7 @@ import java.util.Map;
  * HTTP Controller for Member REST endpoints (/api/members, /api/members/search).
  * Delegates business logic to MemberService.
  */
-public class MemberController implements HttpHandler {
+public class MemberController extends BaseController {
 
     private static final Logger logger = LoggerFactory.getLogger(MemberController.class);
     private final MemberService memberService;
@@ -153,41 +150,8 @@ public class MemberController implements HttpHandler {
         HttpResponseUtil.sendNoContent(exchange);
     }
 
-    private int parsePositiveInt(String valStr, int defaultVal, String paramName) {
-        if (valStr == null || valStr.trim().isEmpty()) {
-            return defaultVal;
-        }
-        try {
-            int val = Integer.parseInt(valStr);
-            if (val <= 0) {
-                throw new InvalidQueryParamException("Query parameter '" + paramName + "' must be greater than zero.");
-            }
-            return val;
-        } catch (NumberFormatException e) {
-            throw new InvalidQueryParamException("Invalid number format for query parameter '" + paramName + "': " + valStr);
-        }
-    }
-
-    private Long extractId(String path) {
-        String[] segments = path.split("/");
-        String idStr = segments[segments.length - 1];
-        return Long.parseLong(idStr);
-    }
-
     private void handleBorrowHistory(HttpExchange exchange, Long id) throws IOException {
         List<com.library.dto.BorrowHistoryDTO> history = borrowService.getMemberBorrowHistory(id);
         HttpResponseUtil.sendResponse(exchange, 200, history);
-    }
-
-    private Long extractIdFromHistoryPath(String path, String suffix) {
-        String base = path.substring(0, path.length() - suffix.length());
-        String[] segments = base.split("/");
-        return Long.parseLong(segments[segments.length - 1]);
-    }
-
-    private String readRequestBody(HttpExchange exchange) throws IOException {
-        try (InputStream is = exchange.getRequestBody()) {
-            return new String(is.readAllBytes(), StandardCharsets.UTF_8);
-        }
     }
 }
