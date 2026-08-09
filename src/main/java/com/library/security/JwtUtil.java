@@ -5,6 +5,7 @@ import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.exceptions.JWTVerificationException;
 import com.auth0.jwt.interfaces.DecodedJWT;
 import com.auth0.jwt.interfaces.JWTVerifier;
+import com.library.config.AppConfig;
 import com.library.dto.UserPrincipal;
 import com.library.exception.UnauthorizedException;
 import com.library.model.Role;
@@ -17,7 +18,7 @@ import java.util.Date;
  */
 public class JwtUtil {
 
-    private static final String SECRET = System.getProperty("jwt.secret", "library-management-system-super-secret-key-2026");
+    private static final String SECRET = AppConfig.getJwtSecret();
     private static final String ISSUER = "LMS-Auth-Server";
     public static final long EXPIRATION_SECONDS = 86400; // 24 hours
 

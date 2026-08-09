@@ -12,6 +12,9 @@ import com.library.util.JsonUtil;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -21,6 +24,7 @@ import java.nio.charset.StandardCharsets;
  */
 public class AuthController implements HttpHandler {
 
+    private static final Logger logger = LoggerFactory.getLogger(AuthController.class);
     private final AuthService authService;
 
     public AuthController() {
@@ -57,8 +61,7 @@ public class AuthController implements HttpHandler {
         } catch (ValidationException e) {
             HttpResponseUtil.sendError(exchange, 400, e.getMessage(), e.getErrors());
         } catch (Exception e) {
-            System.err.println("Internal Server Error in AuthController: " + e.getMessage());
-            e.printStackTrace();
+            logger.error("Internal Server Error in AuthController: {}", e.getMessage(), e);
             HttpResponseUtil.sendError(exchange, 500, "Internal Server Error");
         }
     }

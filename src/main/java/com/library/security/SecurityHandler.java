@@ -8,21 +8,17 @@ import com.library.util.HttpResponseUtil;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.IOException;
 
 /**
  * Security Middleware / Handler Wrapper for JDK HttpServer.
- * Performs Authentication (Bearer Token validation) and Authorization (Role-Based Access Control).
- *
- * Flow:
- * 1. Bypass authentication for Public endpoints (/api/auth/*).
- * 2. Extract and verify 'Authorization: Bearer <token>' header.
- * 3. Attach UserPrincipal context to HttpExchange.
- * 4. Enforce ADMIN vs MEMBER role permissions per endpoint & HTTP method.
- * 5. Delegate to underlying HttpHandler if authorized, or return 401/403 errors.
  */
 public class SecurityHandler implements HttpHandler {
 
+    private static final Logger logger = LoggerFactory.getLogger(SecurityHandler.class);
     private final HttpHandler nextHandler;
 
     public SecurityHandler(HttpHandler nextHandler) {
@@ -62,12 +58,13 @@ public class SecurityHandler implements HttpHandler {
             nextHandler.handle(exchange);
 
         } catch (UnauthorizedException e) {
+            logger.warn("Authentication failed for path {}: {}", exchange.getRequestURI().getPath(), e.getMessage());
             HttpResponseUtil.sendError(exchange, 401, e.getMessage());
         } catch (ForbiddenException e) {
+            logger.warn("Authorization denied for path {}: {}", exchange.getRequestURI().getPath(), e.getMessage());
             HttpResponseUtil.sendError(exchange, 403, e.getMessage());
         } catch (Exception e) {
-            System.err.println("Internal Server Error in SecurityHandler: " + e.getMessage());
-            e.printStackTrace();
+            logger.error("Internal Server Error in SecurityHandler: {}", e.getMessage(), e);
             HttpResponseUtil.sendError(exchange, 500, "Internal Server Error");
         }
     }
@@ -75,9 +72,10 @@ public class SecurityHandler implements HttpHandler {
     private void enforceRbac(String path, String method, Role role) {
         // ADMIN-only endpoints
         boolean isBooksWrite = path.startsWith("/api/books") && ("POST".equalsIgnoreCase(method) || "PUT".equalsIgnoreCase(method) || "DELETE".equalsIgnoreCase(method));
-        boolean isMembersPath = path.startsWith("/api/members");
+        boolean isMembersWriteOrAdmin = path.startsWith("/api/members") && !"GET".equalsIgnoreCase(method);
+        boolean isReportsPath = path.startsWith("/api/reports");
 
-        if (isBooksWrite || isMembersPath) {
+        if (isBooksWrite || isMembersWriteOrAdmin || isReportsPath) {
             if (role != Role.ADMIN) {
                 throw new ForbiddenException("Access Denied: Role '" + role + "' does not have permission to execute " + method + " " + path);
             }

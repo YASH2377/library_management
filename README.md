@@ -1,93 +1,45 @@
-# 📚 Library Management System (LMS) — Level 3 (Auth & RBAC)
+# 📚 Library Management System (LMS) — Advanced Backend & Analytics
 
-> A lightweight, layered REST backend built from scratch using **Core Java 17**, **JDBC**, **MySQL**, and JDK's built-in **HttpServer**, operating strictly without frameworks like Spring Security, Spring Boot, or ORMs.
+> A lightweight, layered REST backend built from scratch using **Core Java 17**, **JDBC**, **HikariCP**, **SLF4J**, **MySQL**, and JDK's built-in **HttpServer**, operating strictly without frameworks like Spring Security, Spring Boot, or ORMs.
 
 ---
 
 ## 📌 Project Overview
 
-The **Library Management System** is a modular backend application focused on implementing core software design patterns, a uniform layered architecture, raw database connectivity using JDBC, explicit transaction management (`commit`/`rollback`), and custom **JWT-based Authentication & Role-Based Access Control (RBAC)** without Spring Security.
+The **Library Management System** is an enterprise-grade modular backend application focused on software design patterns, a uniform layered architecture, raw database connectivity using JDBC, explicit transaction management (`commit`/`rollback`), **HikariCP connection pooling**, **externalized environment configuration**, **structured SLF4J logging**, **database audit logging**, **composite indexing & SQL query optimization**, and custom **JWT Authentication & RBAC**.
 
 ### Key Highlights
+* **HikariCP Enterprise Connection Pooling**: Replaces raw `DriverManager` connections with `com.zaxxer:HikariCP:5.1.0` pool management for high-throughput, low-latency connection recycling.
+* **Externalized Environment Configuration**: Centralized [AppConfig.java](file:///f:/LMS/src/main/java/com/library/config/AppConfig.java) with Environment Variable precedence (`DB_URL`, `DB_USER`, `DB_PASSWORD`, `SERVER_PORT`, `FINE_PER_DAY`, `JWT_SECRET`) over `db.properties`.
+* **Structured SLF4J & Audit Logging**: Zero `System.out`/`System.err` calls in production. Integrates SLF4J logger with `audit_logs` MySQL database table for security & operational tracking.
+* **Database Optimization & Composite Indexing**: Explains 3NF schema design, range scan prevention, covering indexes (`idx_borrow_status_due_date`, `idx_borrow_member_status`, `idx_borrow_book_status`, `idx_books_category_title`).
 * **Framework-Free Authentication & RBAC**: Custom security middleware ([SecurityHandler.java](file:///f:/LMS/src/main/java/com/library/security/SecurityHandler.java)) intercepting HTTP requests, validating JWT Bearer tokens, and enforcing `ADMIN` vs `MEMBER` role boundaries.
-* **BCrypt Password Hashing**: Irreversible salted password hashing using BCrypt (Cost Factor 12) via [PasswordUtil.java](file:///f:/LMS/src/main/java/com/library/security/PasswordUtil.java). Passwords are NEVER stored in plain text.
-* **Stateless JWT Tokens**: HMAC-SHA256 signed JSON Web Tokens issued by [JwtUtil.java](file:///f:/LMS/src/main/java/com/library/security/JwtUtil.java) with 24-hour expiration bounds.
-* **Strict Layered Architecture**: Clear separation of concerns: `SecurityHandler` $\rightarrow$ `Controller` $\rightarrow$ `Service` $\rightarrow$ `DAO` $\rightarrow$ `MySQL`.
-* **Explicit JDBC Transactions**: Atomic book issuing and returns using `setAutoCommit(false)`, `commit()`, and `rollback()`.
-* **Prepared Statements & Column Whitelisting**: Positional SQL `?` placeholders and dynamic `ORDER BY` whitelist verification.
-* **Automated Unit & Security Tests**: Built with **JUnit 5** and **Mockito 5** testing `AuthService`, `SecurityHandler`, `BookService`, `MemberService`, and `BorrowService`.
+* **BCrypt Password Hashing**: Irreversible salted password hashing using BCrypt (Cost Factor 12) via [PasswordUtil.java](file:///f:/LMS/src/main/java/com/library/security/PasswordUtil.java).
+* **Borrowing History JOINs & Advanced Reporting**: Dedicated endpoints for member/book borrowing histories (`SQL JOIN`) and analytics reports (`/api/reports/*`).
+* **Automated Unit & Security Tests**: 26 passing JUnit 5 and Mockito tests (`ReportServiceTest`, `AuthServiceTest`, `SecurityHandlerTest`, `BookServiceTest`, `MemberServiceTest`, `BorrowServiceTest`).
 
 ---
 
-## 🏗️ Architecture & Authentication Flow
+## ⚡ Database Schema Analysis & Query Optimizations
 
-```text
-       Postman / Client Request
-                 │
-                 ▼
-       JDK HttpServer (port 8080)
-                 │
-                 ▼
-          SecurityHandler (Authentication & RBAC Filter)
-     ┌───────────┴───────────┐
-     │ 1. Validate Token     │  401 Unauthorized (if missing/invalid JWT)
-     │ 2. Check User Role    │  403 Forbidden (if MEMBER attempts ADMIN action)
-     └───────────┬───────────┘
-                 ▼ (Authorized)
-  ┌──────────────┼──────────────┐
-  ▼              ▼              ▼
-AuthController BookController MemberController BorrowController (Controller Layer)
-  │              │              │
-  ▼              ▼              ▼
-AuthService    BookService    MemberService  BorrowService      (Service Layer)
-  │              │              │              │
-  └──────────────┴───────┬──────┴──────────────┘
-                         ▼
-             UserDAO / BookDAO / MemberDAO / BorrowDAO          (DAO Layer)
-                         │
-                         ▼
-                  JDBC & MySQL Database                         (Persistence Layer)
-```
+### 1. Indexing Strategy & Design Rationale
 
-### Complete Authentication & Authorization Flow
+| Index Name | Table | Columns | Query Optimization Rationale |
+| :--- | :--- | :--- | :--- |
+| `idx_borrow_status_due_date` | `borrow_records` | `(status, due_date)` | **Composite Index**: Accelerates overdue queries (`WHERE status = 'ISSUED' AND due_date < CURRENT_DATE`). Prevents full table scans on large borrowing record tables. |
+| `idx_borrow_member_status` | `borrow_records` | `(member_id, status)` | **Covering / Filtering Index**: Speeds up member borrowing history lookups and active loan count aggregation. |
+| `idx_borrow_book_status` | `borrow_records` | `(book_id, status)` | **Aggregate Index**: Accelerates book history JOINs and `GROUP BY book_id` reporting queries (`most-borrowed-books`). |
+| `idx_books_category_title` | `books` | `(category, title)` | **Composite Search Index**: Enables fast filtering by category combined with title ordering without temporary filesort operations. |
+| `idx_audit_timestamp` | `audit_logs` | `(timestamp)` | **Time-Range Index**: Accelerates audit log history retrieval and operational debugging. |
 
-1. **User Registration (`POST /api/auth/register`)**:
-   Client submits `username`, `password`, `role` (`ADMIN` / `MEMBER`), and optional member details.
-   The `AuthService` validates the input, ensures `username` uniqueness, hashes the raw password using `PasswordUtil` (BCrypt cost 12), saves the `User` record to MySQL, and returns a signed JWT token.
+### 2. Database Normalization & Trade-offs (3NF)
 
-2. **User Login (`POST /api/auth/login`)**:
-   Client submits `username` and `password`.
-   `AuthService` fetches the `User` from the database and verifies the raw password against the stored BCrypt hash via `PasswordUtil.verifyPassword()`. If valid, it returns an `AuthResponse` containing a 24-hour JWT token.
-
-3. **Protected API Request**:
-   Client includes `Authorization: Bearer <token>` header in HTTP requests.
-   `SecurityHandler` intercepts the request, verifies the JWT signature and expiration via `JwtUtil.validateToken()`, and extracts the `UserPrincipal` (`userId`, `username`, `role`).
-
-4. **Role Enforcement**:
-   - `ADMIN` role is required for write operations on Books (`POST`, `PUT`, `DELETE /api/books`), and all Member management (`/api/members`).
-   - `MEMBER` or `ADMIN` role is permitted for Book reading (`GET /api/books`) and Borrowing operations (`/api/borrow`).
-   - Requests failing token verification receive **`401 Unauthorized`**. Requests failing role checks receive **`403 Forbidden`**.
-
----
-
-## 🔐 Password Hashing & Security Concepts
-
-### Why Passwords Must NEVER Be Stored in Plain Text
-
-1. **Database Breaches**: If an attacker gains read access to the database (via SQL Injection, backup exposure, or insider threat), plain-text passwords immediately compromise all user accounts across services.
-2. **Reversible Encryption vs One-Way Hashing**: Standard encryption (AES, RSA) relies on a secret key. If the key is leaked, all passwords can be decrypted. One-way cryptographically secure hashing functions are irreversible by mathematical design.
-3. **Rainbow Table Attacks & Salt**: Fast hashes (MD5, SHA-256) without unique salts are vulnerable to precomputed hash dictionary lookups (Rainbow Tables).
-4. **BCrypt Adaptive Hashing**: BCrypt incorporates a cryptographically secure random 128-bit salt per password and an adjustable work factor (cost 12 = $2^{12} = 4096$ hashing rounds). This renders dictionary attacks and GPU brute-forcing computationally prohibitive.
-
----
-
-## 🚨 Production Safety Warnings
-
-> [!CAUTION]
-> 1. **Transport Layer Security (HTTPS/TLS Mandatory)**: In this demo environment, HTTP is used for simplicity. In production, **HTTPS (TLS 1.3)** must be strictly enforced. Otherwise, JWT tokens and credentials sent in HTTP request headers can be intercepted over the network via Man-in-the-Middle (MitM) packet sniffing.
-> 2. **JWT Secret Management**: The JWT signing key in `JwtUtil` defaults to a hardcoded fallback string for development. In production, inject a cryptographically random 256-bit secret string via environment variables (`System.getenv("JWT_SECRET")`).
-> 3. **Token Revocation & Logout Strategy**: Stateless JWTs cannot be invalidated server-side prior to expiration without maintaining a token blacklist (e.g. in Redis) or using short-lived access tokens paired with refresh tokens.
-> 4. **BCrypt Cost Scaling**: Cost factor 12 provides a ~250ms hashing delay on modern CPUs, balancing server throughput with brute-force defense. Re-evaluate cost factors periodically as hardware speeds advance.
+* **3rd Normal Form Compliance**:
+  - `books`, `members`, `users`, and `borrow_records` tables strictly maintain 3NF compliance.
+  - Foreign key constraints enforce referential integrity (`borrow_records.book_id` $\rightarrow$ `books.id`, `borrow_records.member_id` $\rightarrow$ `members.id`).
+* **Cached Counter Trade-off (`available_quantity`)**:
+  - `available_quantity` in `books` acts as a denormalized cached state for instant availability checks ($O(1)$ lookup instead of expensive $O(N)$ aggregate subqueries).
+  - Maintained under strict **JDBC Transactions** (`setAutoCommit(false)`, `commit()`, `rollback()`) to guarantee atomic quantity decrement/increment with borrow record creation/updating.
 
 ---
 
@@ -96,7 +48,9 @@ AuthService    BookService    MemberService  BorrowService      (Service Layer)
 | Component | Technology |
 | :--- | :--- |
 | **Language** | Java 17 |
-| **HTTP Server** | JDK `com.sun.net.httpserver.HttpServer` (Port 8080) |
+| **HTTP Server** | JDK `com.sun.net.httpserver.HttpServer` (Default Port: 8080) |
+| **Connection Pool** | HikariCP (`5.1.0`) |
+| **Logging** | SLF4J (`2.0.12`) API + SimpleLogger (`2.0.12`) |
 | **Password Hashing** | `at.favre.lib:bcrypt` (`0.10.2`) |
 | **JWT Library** | `com.auth0:java-jwt` (`4.4.0`) |
 | **Database** | MySQL 8.x |
@@ -115,18 +69,20 @@ mysql -u root -p < database/schema.sql
 mysql -u root -p < database/seed.sql
 ```
 
-### 2. Configure Credentials
-Update `src/main/resources/db.properties`:
-```properties
-db.url=jdbc:mysql://localhost:3306/library_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
-db.user=root
-db.password=YOUR_MYSQL_PASSWORD
-db.driver=com.mysql.cj.jdbc.Driver
+### 2. Environment Configuration
+Environment variables automatically take precedence over `src/main/resources/db.properties`:
+```bash
+export DB_URL="jdbc:mysql://localhost:3306/library_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+export DB_USER="root"
+export DB_PASSWORD="your_password"
+export SERVER_PORT="8080"
+export FINE_PER_DAY="2.00"
+export JWT_SECRET="your-super-secret-jwt-key"
 ```
 
-### 3. Run Unit & Security Tests
+### 3. Run Unit & Integration Tests
 ```bash
-mvn test
+mvn clean test
 ```
 
 ### 4. Start the Application Server
@@ -137,18 +93,13 @@ The server starts at `http://localhost:8080`.
 
 ---
 
-## ✅ Level 3 Completion Checklist
+## 📊 Endpoints Summary
 
-- [x] **`users` Table Schema**: Added DDL in `database/schema.sql` with foreign keys to `members`.
-- [x] **User Registration & Login**: `POST /api/auth/register` and `POST /api/auth/login`.
-- [x] **BCrypt Password Hashing**: Irreversible salted hashing via `PasswordUtil.java` (Cost 12). Plain-text passwords are never stored.
-- [x] **Token-Based REST Auth**: Stateless JWT generation and verification via `JwtUtil.java`.
-- [x] **Role-Based Access Control**: Enforced `ADMIN` vs `MEMBER` role boundaries.
-- [x] **Separate Security Architecture**: Decoupled `SecurityHandler` middleware keeping auth out of controllers.
-- [x] **HTTP Error Standard**: 401 Unauthorized for missing/invalid tokens; 403 Forbidden for unauthorized role access.
-- [x] **Automated Unit & Security Tests**: 20 passing JUnit 5 & Mockito tests (`AuthServiceTest`, `SecurityHandlerTest`, `BookServiceTest`, `MemberServiceTest`, `BorrowServiceTest`).
-- [x] **API Docs & Postman Collection**: Updated `docs/api.md` and `postman/library-api.json` for Level 3.
-- [x] **Production Safety & Educational Guides**: Clear documentation of Auth Flow, Password Hashing, and Production Warnings.
+- **Auth API**: `POST /api/auth/register`, `POST /api/auth/login`
+- **Book API**: `GET /api/books`, `GET /api/books/search`, `GET /api/books/{id}`, `GET /api/books/{id}/borrow-history`, `POST /api/books`, `PUT /api/books/{id}`, `DELETE /api/books/{id}`
+- **Member API**: `GET /api/members`, `GET /api/members/search`, `GET /api/members/{id}`, `GET /api/members/{id}/borrow-history`, `POST /api/members`, `PUT /api/members/{id}`, `DELETE /api/members/{id}`
+- **Borrow API**: `POST /api/borrow`, `GET /api/borrow`, `GET /api/borrow/{id}`, `PUT /api/borrow/{id}/return`
+- **Reports API**: `GET /api/reports/most-borrowed-books`, `GET /api/reports/currently-borrowed-books`, `GET /api/reports/overdue-books`, `GET /api/reports/total-active-members`
 
 ---
 

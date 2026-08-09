@@ -12,4 +12,6 @@ public interface BorrowService {
     BorrowRecord returnBook(Long borrowId);
     BorrowRecord getBorrowRecordById(Long id);
     List<BorrowRecord> getAllBorrowRecords();
+    List<com.library.dto.BorrowHistoryDTO> getMemberBorrowHistory(Long memberId);
+    List<com.library.dto.BorrowHistoryDTO> getBookBorrowHistory(Long bookId);
 }

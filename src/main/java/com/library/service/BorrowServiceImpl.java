@@ -195,4 +195,20 @@ public class BorrowServiceImpl implements BorrowService {
     public List<BorrowRecord> getAllBorrowRecords() {
         return borrowDAO.findAll();
     }
+
+    @Override
+    public List<com.library.dto.BorrowHistoryDTO> getMemberBorrowHistory(Long memberId) {
+        memberDAO.findById(memberId).orElseThrow(
+            () -> new com.library.exception.MemberNotFoundException("Member not found with ID: " + memberId)
+        );
+        return borrowDAO.findHistoryByMemberId(memberId);
+    }
+
+    @Override
+    public List<com.library.dto.BorrowHistoryDTO> getBookBorrowHistory(Long bookId) {
+        bookDAO.findById(bookId).orElseThrow(
+            () -> new com.library.exception.BookNotFoundException("Book not found with ID: " + bookId)
+        );
+        return borrowDAO.findHistoryByBookId(bookId);
+    }
 }

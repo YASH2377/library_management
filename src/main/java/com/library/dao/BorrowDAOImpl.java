@@ -95,6 +95,58 @@ public class BorrowDAOImpl implements BorrowDAO {
         return records;
     }
 
+    @Override
+    public List<com.library.dto.BorrowHistoryDTO> findHistoryByMemberId(Long memberId) {
+        String sql = "SELECT br.*, b.title AS book_title, b.isbn AS book_isbn, m.name AS member_name, m.email AS member_email " +
+                     "FROM borrow_records br " +
+                     "INNER JOIN books b ON br.book_id = b.id " +
+                     "INNER JOIN members m ON br.member_id = m.id " +
+                     "WHERE br.member_id = ? " +
+                     "ORDER BY br.issue_date DESC";
+        return executeHistoryQuery(sql, memberId);
+    }
+
+    @Override
+    public List<com.library.dto.BorrowHistoryDTO> findHistoryByBookId(Long bookId) {
+        String sql = "SELECT br.*, b.title AS book_title, b.isbn AS book_isbn, m.name AS member_name, m.email AS member_email " +
+                     "FROM borrow_records br " +
+                     "INNER JOIN books b ON br.book_id = b.id " +
+                     "INNER JOIN members m ON br.member_id = m.id " +
+                     "WHERE br.book_id = ? " +
+                     "ORDER BY br.issue_date DESC";
+        return executeHistoryQuery(sql, bookId);
+    }
+
+    private List<com.library.dto.BorrowHistoryDTO> executeHistoryQuery(String sql, Long paramId) {
+        List<com.library.dto.BorrowHistoryDTO> historyList = new ArrayList<>();
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setLong(1, paramId);
+            try (ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) {
+                    historyList.add(new com.library.dto.BorrowHistoryDTO(
+                        rs.getLong("id"),
+                        rs.getLong("book_id"),
+                        rs.getString("book_title"),
+                        rs.getString("book_isbn"),
+                        rs.getLong("member_id"),
+                        rs.getString("member_name"),
+                        rs.getString("member_email"),
+                        rs.getDate("issue_date"),
+                        rs.getDate("due_date"),
+                        rs.getDate("return_date"),
+                        rs.getString("status"),
+                        rs.getDouble("fine"),
+                        rs.getTimestamp("created_at")
+                    ));
+                }
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Error executing borrow history JOIN query: " + e.getMessage(), e);
+        }
+        return historyList;
+    }
+
     private BorrowRecord mapResultSetToBorrowRecord(ResultSet rs) throws SQLException {
         return new BorrowRecord(
             rs.getLong("id"),

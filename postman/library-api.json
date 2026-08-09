@@ -386,6 +386,104 @@
 						}
 					},
 					"response": []
+				},
+				{
+					"name": "GET Member Borrow History",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8080/api/members/1/borrow-history",
+							"protocol": "http",
+							"host": ["localhost"],
+							"port": "8080",
+							"path": ["api", "members", "1", "borrow-history"]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "GET Book Borrow History",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8080/api/books/1/borrow-history",
+							"protocol": "http",
+							"host": ["localhost"],
+							"port": "8080",
+							"path": ["api", "books", "1", "borrow-history"]
+						}
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "Reports & Analytics",
+			"item": [
+				{
+					"name": "GET Most Borrowed Books",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8080/api/reports/most-borrowed-books?limit=5",
+							"protocol": "http",
+							"host": ["localhost"],
+							"port": "8080",
+							"path": ["api", "reports", "most-borrowed-books"],
+							"query": [
+								{ "key": "limit", "value": "5" }
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "GET Currently Borrowed Books",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8080/api/reports/currently-borrowed-books",
+							"protocol": "http",
+							"host": ["localhost"],
+							"port": "8080",
+							"path": ["api", "reports", "currently-borrowed-books"]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "GET Overdue Books",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8080/api/reports/overdue-books",
+							"protocol": "http",
+							"host": ["localhost"],
+							"port": "8080",
+							"path": ["api", "reports", "overdue-books"]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "GET Total Active Members",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8080/api/reports/total-active-members",
+							"protocol": "http",
+							"host": ["localhost"],
+							"port": "8080",
+							"path": ["api", "reports", "total-active-members"]
+						}
+					},
+					"response": []
 				}
 			]
 		}

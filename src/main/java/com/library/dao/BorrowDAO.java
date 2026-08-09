@@ -15,4 +15,6 @@ public interface BorrowDAO {
     Optional<BorrowRecord> findById(Long id);
     Optional<BorrowRecord> findById(Connection conn, Long id);
     List<BorrowRecord> findAll();
+    List<com.library.dto.BorrowHistoryDTO> findHistoryByMemberId(Long memberId);
+    List<com.library.dto.BorrowHistoryDTO> findHistoryByBookId(Long bookId);
 }

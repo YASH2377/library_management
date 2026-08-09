@@ -14,9 +14,13 @@ import com.library.util.JsonUtil;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -25,14 +29,18 @@ import java.util.Map;
  */
 public class MemberController implements HttpHandler {
 
+    private static final Logger logger = LoggerFactory.getLogger(MemberController.class);
     private final MemberService memberService;
+    private final com.library.service.BorrowService borrowService;
 
     public MemberController() {
         this.memberService = new MemberServiceImpl();
+        this.borrowService = new com.library.service.BorrowServiceImpl();
     }
 
-    public MemberController(MemberService memberService) {
+    public MemberController(MemberService memberService, com.library.service.BorrowService borrowService) {
         this.memberService = memberService;
+        this.borrowService = borrowService;
     }
 
     @Override
@@ -47,7 +55,10 @@ public class MemberController implements HttpHandler {
 
             switch (method) {
                 case "GET":
-                    if (path.equals("/api/members/search")) {
+                    if (path.endsWith("/borrow-history")) {
+                        Long id = extractIdFromHistoryPath(path, "/borrow-history");
+                        handleBorrowHistory(exchange, id);
+                    } else if (path.equals("/api/members/search")) {
                         handleSearch(exchange);
                     } else if (path.equals("/api/members")) {
                         handleGetAll(exchange);
@@ -83,8 +94,7 @@ public class MemberController implements HttpHandler {
         } catch (InvalidQueryParamException | NumberFormatException e) {
             HttpResponseUtil.sendError(exchange, 400, e.getMessage());
         } catch (Exception e) {
-            System.err.println("Internal Server Error in MemberController: " + e.getMessage());
-            e.printStackTrace();
+            logger.error("Internal Server Error in MemberController: {}", e.getMessage(), e);
             HttpResponseUtil.sendError(exchange, 500, "Internal Server Error");
         }
     }
@@ -162,6 +172,17 @@ public class MemberController implements HttpHandler {
         String[] segments = path.split("/");
         String idStr = segments[segments.length - 1];
         return Long.parseLong(idStr);
+    }
+
+    private void handleBorrowHistory(HttpExchange exchange, Long id) throws IOException {
+        List<com.library.dto.BorrowHistoryDTO> history = borrowService.getMemberBorrowHistory(id);
+        HttpResponseUtil.sendResponse(exchange, 200, history);
+    }
+
+    private Long extractIdFromHistoryPath(String path, String suffix) {
+        String base = path.substring(0, path.length() - suffix.length());
+        String[] segments = base.split("/");
+        return Long.parseLong(segments[segments.length - 1]);
     }
 
     private String readRequestBody(HttpExchange exchange) throws IOException {

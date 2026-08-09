@@ -10,6 +10,9 @@ import com.library.util.JsonUtil;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -27,6 +30,7 @@ import java.util.List;
  */
 public class BorrowController implements HttpHandler {
 
+    private static final Logger logger = LoggerFactory.getLogger(BorrowController.class);
     private final BorrowService borrowService;
 
     public BorrowController() {
@@ -85,8 +89,7 @@ public class BorrowController implements HttpHandler {
         } catch (NumberFormatException e) {
             HttpResponseUtil.sendError(exchange, 400, "Invalid ID format in request URL.");
         } catch (Exception e) {
-            System.err.println("Internal Server Error in BorrowController: " + e.getMessage());
-            e.printStackTrace();
+            logger.error("Internal Server Error in BorrowController: {}", e.getMessage(), e);
             HttpResponseUtil.sendError(exchange, 500, "Internal Server Error");
         }
     }

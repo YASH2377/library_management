@@ -1,52 +1,69 @@
 package com.library.config;
 
-import java.io.InputStream;
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.SQLException;
-import java.util.Properties;
 
 /**
- * DatabaseConnection is a utility class responsible for creating database connections.
- * 
- * Key Concepts Explained:
- * 1. Static Initializer (static { ... }): Runs ONCE when the class is loaded into memory.
- *    We load the db.properties configuration file and register the MySQL JDBC driver here.
- * 2. ClassLoader.getResourceAsStream(): Reads files from the classpath (src/main/resources).
- * 3. DriverManager.getConnection(): Establishes a socket connection to MySQL using the URL,
- *    username, and password from db.properties.
+ * Enterprise Database Connection Manager using HikariCP Connection Pooling.
+ *
+ * Educational Concepts:
+ * 1. HikariCP Connection Pool: Avoids overhead of creating a new TCP socket connection for every query.
+ * 2. Automatic Recycling: Connections are returned to pool upon closing (try-with-resources).
+ * 3. Configuration Management: Connection settings are dynamically supplied via AppConfig.
  */
 public class DatabaseConnection {
 
-    private static final Properties properties = new Properties();
+    private static final Logger logger = LoggerFactory.getLogger(DatabaseConnection.class);
+    private static final HikariDataSource dataSource;
 
     static {
-        // Load database configuration properties file from resources folder
-        try (InputStream input = DatabaseConnection.class.getClassLoader().getResourceAsStream("db.properties")) {
-            if (input == null) {
-                throw new RuntimeException("Unable to find db.properties file in resources folder.");
-            }
-            properties.load(input);
+        try {
+            HikariConfig config = new HikariConfig();
+            config.setDriverClassName(AppConfig.getDbDriver());
+            config.setJdbcUrl(AppConfig.getDbUrl());
+            config.setUsername(AppConfig.getDbUser());
+            config.setPassword(AppConfig.getDbPassword());
 
-            // Register the MySQL JDBC Driver
-            Class.forName(properties.getProperty("db.driver"));
+            config.setMaximumPoolSize(AppConfig.getMaxPoolSize());
+            config.setMinimumIdle(AppConfig.getMinIdle());
+            config.setIdleTimeout(300000);
+            config.setConnectionTimeout(30000);
+
+            // MySQL performance optimizations for HikariCP
+            config.addDataSourceProperty("cachePrepStmts", "true");
+            config.addDataSourceProperty("prepStmtCacheSize", "250");
+            config.addDataSourceProperty("prepStmtCacheSqlLimit", "2048");
+            config.addDataSourceProperty("useServerPrepStmts", "true");
+
+            dataSource = new HikariDataSource(config);
+            logger.info("HikariCP connection pool initialized successfully. MaxPoolSize={}, MinIdle={}",
+                    AppConfig.getMaxPoolSize(), AppConfig.getMinIdle());
         } catch (Exception e) {
-            throw new RuntimeException("Error initializing database configuration: " + e.getMessage(), e);
+            logger.error("Failed to initialize HikariCP connection pool: {}", e.getMessage(), e);
+            throw new RuntimeException("Error initializing database pool: " + e.getMessage(), e);
         }
     }
 
     /**
-     * Obtains a new active connection to the MySQL database.
-     * The caller is responsible for closing this connection (ideally using try-with-resources).
-     * 
-     * @return java.sql.Connection object
-     * @throws SQLException if a database access error occurs
+     * Borrows an active Connection from the HikariCP connection pool.
+     * Must be closed via try-with-resources to return connection back to the pool.
      */
     public static Connection getConnection() throws SQLException {
-        return DriverManager.getConnection(
-            properties.getProperty("db.url"),
-            properties.getProperty("db.user"),
-            properties.getProperty("db.password")
-        );
+        return dataSource.getConnection();
+    }
+
+    /**
+     * Gracefully shuts down the HikariCP connection pool.
+     */
+    public static void shutdown() {
+        if (dataSource != null && !dataSource.isClosed()) {
+            dataSource.close();
+            logger.info("HikariCP connection pool shutdown completed.");
+        }
     }
 }

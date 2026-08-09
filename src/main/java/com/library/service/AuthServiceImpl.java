@@ -89,6 +89,8 @@ public class AuthServiceImpl implements AuthService {
         User user = new User(username, passwordHash, role, memberId);
         User savedUser = userDAO.save(user);
 
+        com.library.util.AuditLogger.audit(username, "USER_REGISTER", "Registered role=" + role + ", memberId=" + memberId, null);
+
         String token = JwtUtil.generateToken(savedUser);
         return new AuthResponse(token, savedUser.getUsername(), savedUser.getRole(), JwtUtil.EXPIRATION_SECONDS);
     }
@@ -100,14 +102,18 @@ public class AuthServiceImpl implements AuthService {
         }
 
         String username = request.getUsername().trim().toLowerCase();
-        User user = userDAO.findByUsername(username).orElseThrow(
-            () -> new UnauthorizedException("Invalid username or password.")
-        );
+        User user = userDAO.findByUsername(username).orElseThrow(() -> {
+            com.library.util.AuditLogger.audit(username, "USER_LOGIN_FAILED", "Unknown username", null);
+            return new UnauthorizedException("Invalid username or password.");
+        });
 
         boolean validPassword = PasswordUtil.verifyPassword(request.getPassword(), user.getPasswordHash());
         if (!validPassword) {
+            com.library.util.AuditLogger.audit(username, "USER_LOGIN_FAILED", "Invalid password", null);
             throw new UnauthorizedException("Invalid username or password.");
         }
+
+        com.library.util.AuditLogger.audit(username, "USER_LOGIN_SUCCESS", "Role=" + user.getRole(), null);
 
         String token = JwtUtil.generateToken(user);
         return new AuthResponse(token, user.getUsername(), user.getRole(), JwtUtil.EXPIRATION_SECONDS);

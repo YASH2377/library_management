@@ -55,4 +55,46 @@ class BorrowServiceTest {
 
         assertThrows(BorrowRecordNotFoundException.class, () -> borrowService.getBorrowRecordById(99L));
     }
+
+    @Test
+    void getMemberBorrowHistory_Success() {
+        com.library.model.Member member = new com.library.model.Member("John Doe", "john@example.com", "123", Date.valueOf(LocalDate.now()));
+        member.setId(1L);
+        when(memberDAO.findById(1L)).thenReturn(Optional.of(member));
+
+        com.library.dto.BorrowHistoryDTO history = new com.library.dto.BorrowHistoryDTO(
+                1L, 10L, "Effective Java", "9780134685991",
+                1L, "John Doe", "john@example.com",
+                Date.valueOf(LocalDate.now()), Date.valueOf(LocalDate.now().plusDays(14)), null,
+                "ISSUED", 0.0, null
+        );
+        when(borrowDAO.findHistoryByMemberId(1L)).thenReturn(java.util.List.of(history));
+
+        java.util.List<com.library.dto.BorrowHistoryDTO> result = borrowService.getMemberBorrowHistory(1L);
+
+        assertNotNull(result);
+        assertEquals(1, result.size());
+        assertEquals("Effective Java", result.get(0).getBookTitle());
+    }
+
+    @Test
+    void getBookBorrowHistory_Success() {
+        com.library.model.Book book = new com.library.model.Book("Effective Java", "Joshua Bloch", "9780134685991", "Programming", 5, 5);
+        book.setId(10L);
+        when(bookDAO.findById(10L)).thenReturn(Optional.of(book));
+
+        com.library.dto.BorrowHistoryDTO history = new com.library.dto.BorrowHistoryDTO(
+                1L, 10L, "Effective Java", "9780134685991",
+                1L, "John Doe", "john@example.com",
+                Date.valueOf(LocalDate.now()), Date.valueOf(LocalDate.now().plusDays(14)), null,
+                "ISSUED", 0.0, null
+        );
+        when(borrowDAO.findHistoryByBookId(10L)).thenReturn(java.util.List.of(history));
+
+        java.util.List<com.library.dto.BorrowHistoryDTO> result = borrowService.getBookBorrowHistory(10L);
+
+        assertNotNull(result);
+        assertEquals(1, result.size());
+        assertEquals("John Doe", result.get(0).getMemberName());
+    }
 }
